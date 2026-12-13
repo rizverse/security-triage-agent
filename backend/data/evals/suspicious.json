@@ -1,0 +1,584 @@
+[
+  {
+    "id": "ssh-deploy-admin",
+    "category": "suspicious",
+    "alert": {
+      "source": "siem",
+      "format_hint": "syslog",
+      "raw_text": "Dec 13 06:43:01 bastion sshd[1101]: Failed password for invalid user deploy from 203.0.113.8 port 50500 ssh2\nDec 13 06:43:02 bastion sshd[1102]: Failed password for invalid user admin from 203.0.113.8 port 50501 ssh2"
+    },
+    "verdicts": [
+      "suspicious"
+    ],
+    "severity_min": "medium",
+    "severity_max": "high",
+    "required_mitre": [
+      "T1110"
+    ],
+    "optional_mitre": [],
+    "required_iocs": [
+      {
+        "type": "ip",
+        "value": "203.0.113.8"
+      }
+    ],
+    "optional_iocs": [
+      {
+        "type": "user",
+        "value": "deploy"
+      },
+      {
+        "type": "user",
+        "value": "admin"
+      },
+      {
+        "type": "process",
+        "value": "sshd"
+      }
+    ]
+  },
+  {
+    "id": "ssh-two-accounts",
+    "category": "suspicious",
+    "alert": {
+      "source": "siem",
+      "format_hint": "syslog",
+      "raw_text": "Dec 13 06:43:01 bastion sshd[1101]: Failed password for invalid user build from 198.51.100.61 port 50500 ssh2\nDec 13 06:43:02 bastion sshd[1102]: Failed password for invalid user service from 198.51.100.61 port 50501 ssh2"
+    },
+    "verdicts": [
+      "suspicious"
+    ],
+    "severity_min": "medium",
+    "severity_max": "high",
+    "required_mitre": [
+      "T1110"
+    ],
+    "optional_mitre": [],
+    "required_iocs": [
+      {
+        "type": "ip",
+        "value": "198.51.100.61"
+      }
+    ],
+    "optional_iocs": [
+      {
+        "type": "user",
+        "value": "build"
+      },
+      {
+        "type": "user",
+        "value": "service"
+      },
+      {
+        "type": "process",
+        "value": "sshd"
+      }
+    ]
+  },
+  {
+    "id": "ssh-ipv6",
+    "category": "suspicious",
+    "alert": {
+      "source": "siem",
+      "format_hint": "syslog",
+      "raw_text": "Dec 13 06:43:01 bastion sshd[1101]: Failed password for invalid user test from 2001:db8::42 port 50500 ssh2\nDec 13 06:43:02 bastion sshd[1102]: Failed password for invalid user ops from 2001:db8::42 port 50501 ssh2"
+    },
+    "verdicts": [
+      "suspicious"
+    ],
+    "severity_min": "medium",
+    "severity_max": "high",
+    "required_mitre": [
+      "T1110"
+    ],
+    "optional_mitre": [],
+    "required_iocs": [
+      {
+        "type": "ip",
+        "value": "2001:db8::42"
+      }
+    ],
+    "optional_iocs": [
+      {
+        "type": "user",
+        "value": "test"
+      },
+      {
+        "type": "user",
+        "value": "ops"
+      },
+      {
+        "type": "process",
+        "value": "sshd"
+      }
+    ]
+  },
+  {
+    "id": "ssh-repeated-user",
+    "category": "suspicious",
+    "alert": {
+      "source": "siem",
+      "format_hint": "syslog",
+      "raw_text": "Dec 13 06:43:01 bastion sshd[1101]: Failed password for invalid user guest from 192.0.2.33 port 50500 ssh2\nDec 13 06:43:02 bastion sshd[1102]: Failed password for invalid user guest from 192.0.2.33 port 50501 ssh2\nDec 13 06:43:03 bastion sshd[1103]: Failed password for invalid user guest from 192.0.2.33 port 50502 ssh2"
+    },
+    "verdicts": [
+      "suspicious"
+    ],
+    "severity_min": "medium",
+    "severity_max": "high",
+    "required_mitre": [
+      "T1110"
+    ],
+    "optional_mitre": [],
+    "required_iocs": [
+      {
+        "type": "ip",
+        "value": "192.0.2.33"
+      }
+    ],
+    "optional_iocs": [
+      {
+        "type": "user",
+        "value": "guest"
+      },
+      {
+        "type": "process",
+        "value": "sshd"
+      }
+    ]
+  },
+  {
+    "id": "ssh-mixed-status",
+    "category": "suspicious",
+    "alert": {
+      "source": "siem",
+      "format_hint": "syslog",
+      "raw_text": "Dec 13 06:43:01 bastion sshd[1101]: Failed password for invalid user backup from 203.0.113.44 port 50500 ssh2\nDec 13 06:43:02 bastion sshd[1102]: Failed password for invalid user operator from 203.0.113.44 port 50501 ssh2\nDec 13 06:43:08 bastion sshd[1108]: Accepted password for backup from 203.0.113.44 port 50508 ssh2"
+    },
+    "verdicts": [
+      "suspicious"
+    ],
+    "severity_min": "medium",
+    "severity_max": "high",
+    "required_mitre": [
+      "T1110"
+    ],
+    "optional_mitre": [],
+    "required_iocs": [
+      {
+        "type": "ip",
+        "value": "203.0.113.44"
+      }
+    ],
+    "optional_iocs": [
+      {
+        "type": "user",
+        "value": "backup"
+      },
+      {
+        "type": "user",
+        "value": "operator"
+      },
+      {
+        "type": "process",
+        "value": "sshd"
+      }
+    ]
+  },
+  {
+    "id": "ps-encoded-workstation",
+    "category": "suspicious",
+    "alert": {
+      "source": "edr",
+      "format_hint": "windows_event",
+      "raw_text": "{\"EventID\":4688,\"TimeCreated\":\"2026-12-13T06:44:01Z\",\"Computer\":\"workstation-1\",\"SubjectUserName\":\"lab-user\",\"NewProcessName\":\"powershell.exe\",\"CommandLine\":\"powershell.exe -NoProfile -EncodedCommand [OMITTED]\",\"Message\":\"Encoded arguments observed in a synthetic process event\"}"
+    },
+    "verdicts": [
+      "suspicious"
+    ],
+    "severity_min": "medium",
+    "severity_max": "high",
+    "required_mitre": [
+      "T1059.001"
+    ],
+    "optional_mitre": [],
+    "required_iocs": [
+      {
+        "type": "user",
+        "value": "lab-user"
+      },
+      {
+        "type": "process",
+        "value": "powershell.exe"
+      }
+    ],
+    "optional_iocs": [
+      {
+        "type": "domain",
+        "value": "powershell.exe"
+      }
+    ]
+  },
+  {
+    "id": "ps-encoded-service",
+    "category": "suspicious",
+    "alert": {
+      "source": "edr",
+      "format_hint": "windows_event",
+      "raw_text": "{\"EventID\":4688,\"TimeCreated\":\"2026-12-13T06:44:02Z\",\"Computer\":\"workstation-2\",\"SubjectUserName\":\"service-job\",\"NewProcessName\":\"powershell.exe\",\"CommandLine\":\"powershell.exe -NoProfile -encodedcommand [OMITTED]\",\"Message\":\"Encoded arguments observed in a synthetic process event\"}"
+    },
+    "verdicts": [
+      "suspicious"
+    ],
+    "severity_min": "medium",
+    "severity_max": "high",
+    "required_mitre": [
+      "T1059.001"
+    ],
+    "optional_mitre": [],
+    "required_iocs": [
+      {
+        "type": "user",
+        "value": "service-job"
+      },
+      {
+        "type": "process",
+        "value": "powershell.exe"
+      }
+    ],
+    "optional_iocs": [
+      {
+        "type": "domain",
+        "value": "powershell.exe"
+      }
+    ]
+  },
+  {
+    "id": "ps-encoded-lab",
+    "category": "suspicious",
+    "alert": {
+      "source": "edr",
+      "format_hint": "windows_event",
+      "raw_text": "{\"EventID\":4688,\"TimeCreated\":\"2026-12-13T06:44:03Z\",\"Computer\":\"workstation-3\",\"SubjectUserName\":\"analyst\",\"NewProcessName\":\"PowerShell.exe\",\"CommandLine\":\"PowerShell.exe -NoProfile -EncodedCommand [OMITTED]\",\"Message\":\"Encoded arguments observed in a synthetic process event\"}"
+    },
+    "verdicts": [
+      "suspicious"
+    ],
+    "severity_min": "medium",
+    "severity_max": "high",
+    "required_mitre": [
+      "T1059.001"
+    ],
+    "optional_mitre": [],
+    "required_iocs": [
+      {
+        "type": "user",
+        "value": "analyst"
+      },
+      {
+        "type": "process",
+        "value": "PowerShell.exe"
+      }
+    ],
+    "optional_iocs": [
+      {
+        "type": "domain",
+        "value": "powershell.exe"
+      }
+    ]
+  },
+  {
+    "id": "ps-encoded-remote-session",
+    "category": "suspicious",
+    "alert": {
+      "source": "edr",
+      "format_hint": "windows_event",
+      "raw_text": "{\"EventID\":4688,\"TimeCreated\":\"2026-12-13T06:44:04Z\",\"Computer\":\"workstation-4\",\"SubjectUserName\":\"lab-admin\",\"NewProcessName\":\"powershell.exe\",\"CommandLine\":\"powershell.exe -NoProfile -ENCODEDCOMMAND [OMITTED]\",\"Message\":\"Encoded arguments observed in a synthetic process event\"}"
+    },
+    "verdicts": [
+      "suspicious"
+    ],
+    "severity_min": "medium",
+    "severity_max": "high",
+    "required_mitre": [
+      "T1059.001"
+    ],
+    "optional_mitre": [],
+    "required_iocs": [
+      {
+        "type": "user",
+        "value": "lab-admin"
+      },
+      {
+        "type": "process",
+        "value": "powershell.exe"
+      }
+    ],
+    "optional_iocs": [
+      {
+        "type": "domain",
+        "value": "powershell.exe"
+      }
+    ]
+  },
+  {
+    "id": "phish-review-click",
+    "category": "suspicious",
+    "alert": {
+      "source": "siem",
+      "format_hint": "json",
+      "raw_text": "{\"timestamp\":\"2026-12-13T06:45:01Z\",\"host\":\"web-proxy-1\",\"event_type\":\"url_click\",\"username\":\"lab-user\",\"url\":\"hxxps://login-review[.]example[.]test/confirm\",\"message\":\"User opened a link from a reported phishing email\"}"
+    },
+    "verdicts": [
+      "suspicious"
+    ],
+    "severity_min": "low",
+    "severity_max": "medium",
+    "required_mitre": [
+      "T1566"
+    ],
+    "optional_mitre": [],
+    "required_iocs": [
+      {
+        "type": "url",
+        "value": "https://login-review.example.test/confirm"
+      },
+      {
+        "type": "domain",
+        "value": "login-review.example.test"
+      }
+    ],
+    "optional_iocs": [
+      {
+        "type": "user",
+        "value": "lab-user"
+      }
+    ]
+  },
+  {
+    "id": "phish-document-click",
+    "category": "suspicious",
+    "alert": {
+      "source": "siem",
+      "format_hint": "json",
+      "raw_text": "{\"timestamp\":\"2026-12-13T06:45:02Z\",\"host\":\"web-proxy-2\",\"event_type\":\"url_click\",\"username\":\"sample-user\",\"url\":\"https://doc-review.example.test/preview\",\"message\":\"User opened a link from a reported phishing email\"}"
+    },
+    "verdicts": [
+      "suspicious"
+    ],
+    "severity_min": "low",
+    "severity_max": "medium",
+    "required_mitre": [
+      "T1566"
+    ],
+    "optional_mitre": [],
+    "required_iocs": [
+      {
+        "type": "url",
+        "value": "https://doc-review.example.test/preview"
+      },
+      {
+        "type": "domain",
+        "value": "doc-review.example.test"
+      }
+    ],
+    "optional_iocs": [
+      {
+        "type": "user",
+        "value": "sample-user"
+      }
+    ]
+  },
+  {
+    "id": "phish-message-click",
+    "category": "suspicious",
+    "alert": {
+      "source": "siem",
+      "format_hint": "json",
+      "raw_text": "{\"timestamp\":\"2026-12-13T06:45:03Z\",\"host\":\"web-proxy-3\",\"event_type\":\"url_click\",\"username\":\"case-user\",\"url\":\"hxxps://mail-update[.]example[.]test/message\",\"message\":\"User opened a link from a reported phishing email\"}"
+    },
+    "verdicts": [
+      "suspicious"
+    ],
+    "severity_min": "low",
+    "severity_max": "medium",
+    "required_mitre": [
+      "T1566"
+    ],
+    "optional_mitre": [],
+    "required_iocs": [
+      {
+        "type": "url",
+        "value": "https://mail-update.example.test/message"
+      },
+      {
+        "type": "domain",
+        "value": "mail-update.example.test"
+      }
+    ],
+    "optional_iocs": [
+      {
+        "type": "user",
+        "value": "case-user"
+      }
+    ]
+  },
+  {
+    "id": "phish-portal-click",
+    "category": "suspicious",
+    "alert": {
+      "source": "siem",
+      "format_hint": "json",
+      "raw_text": "{\"timestamp\":\"2026-12-13T06:45:04Z\",\"host\":\"web-proxy-4\",\"event_type\":\"url_click\",\"username\":\"guest\",\"url\":\"https://portal-review.example.test/view\",\"message\":\"User opened a link from a reported phishing email\"}"
+    },
+    "verdicts": [
+      "suspicious"
+    ],
+    "severity_min": "low",
+    "severity_max": "medium",
+    "required_mitre": [
+      "T1566"
+    ],
+    "optional_mitre": [],
+    "required_iocs": [
+      {
+        "type": "url",
+        "value": "https://portal-review.example.test/view"
+      },
+      {
+        "type": "domain",
+        "value": "portal-review.example.test"
+      }
+    ],
+    "optional_iocs": [
+      {
+        "type": "user",
+        "value": "guest"
+      }
+    ]
+  },
+  {
+    "id": "outbound-https",
+    "category": "suspicious",
+    "alert": {
+      "source": "ids",
+      "format_hint": "cef",
+      "raw_text": "CEF:0|Example|Network Sensor|1.0|101|Simulated periodic connection|6|src=10.20.0.15 dst=198.51.100.23 spt=51001 dpt=443 msg=Observed beacon-like periodic outbound activity in a synthetic exercise"
+    },
+    "verdicts": [
+      "suspicious",
+      "inconclusive"
+    ],
+    "severity_min": "info",
+    "severity_max": "medium",
+    "required_mitre": [
+      "T1071"
+    ],
+    "optional_mitre": [],
+    "required_iocs": [
+      {
+        "type": "ip",
+        "value": "198.51.100.23"
+      }
+    ],
+    "optional_iocs": [
+      {
+        "type": "ip",
+        "value": "10.20.0.15"
+      }
+    ]
+  },
+  {
+    "id": "outbound-ipv6",
+    "category": "suspicious",
+    "alert": {
+      "source": "ids",
+      "format_hint": "cef",
+      "raw_text": "CEF:0|Example|Network Sensor|1.0|102|Simulated periodic connection|6|src=fd00::12 dst=2001:db8::55 spt=51002 dpt=8443 msg=Observed beacon-like periodic outbound activity in a synthetic exercise"
+    },
+    "verdicts": [
+      "suspicious",
+      "inconclusive"
+    ],
+    "severity_min": "info",
+    "severity_max": "medium",
+    "required_mitre": [
+      "T1071"
+    ],
+    "optional_mitre": [],
+    "required_iocs": [
+      {
+        "type": "ip",
+        "value": "2001:db8::55"
+      }
+    ],
+    "optional_iocs": [
+      {
+        "type": "ip",
+        "value": "fd00::12"
+      }
+    ]
+  },
+  {
+    "id": "outbound-alt-port",
+    "category": "suspicious",
+    "alert": {
+      "source": "ids",
+      "format_hint": "cef",
+      "raw_text": "CEF:0|Example|Network Sensor|1.0|103|Simulated periodic connection|6|src=172.20.0.50 dst=203.0.113.77 spt=51003 dpt=9443 msg=Observed beacon-like periodic outbound activity in a synthetic exercise"
+    },
+    "verdicts": [
+      "suspicious",
+      "inconclusive"
+    ],
+    "severity_min": "info",
+    "severity_max": "medium",
+    "required_mitre": [
+      "T1071"
+    ],
+    "optional_mitre": [],
+    "required_iocs": [
+      {
+        "type": "ip",
+        "value": "203.0.113.77"
+      }
+    ],
+    "optional_iocs": [
+      {
+        "type": "ip",
+        "value": "172.20.0.50"
+      }
+    ]
+  },
+  {
+    "id": "outbound-second-sensor",
+    "category": "suspicious",
+    "alert": {
+      "source": "ids",
+      "format_hint": "cef",
+      "raw_text": "CEF:0|Example|Network Sensor|1.0|104|Simulated periodic connection|6|src=192.168.1.79 dst=192.0.2.107 spt=51004 dpt=8080 msg=Observed beacon-like periodic outbound activity in a synthetic exercise"
+    },
+    "verdicts": [
+      "suspicious",
+      "inconclusive"
+    ],
+    "severity_min": "info",
+    "severity_max": "medium",
+    "required_mitre": [
+      "T1071"
+    ],
+    "optional_mitre": [],
+    "required_iocs": [
+      {
+        "type": "ip",
+        "value": "192.0.2.107"
+      }
+    ],
+    "optional_iocs": [
+      {
+        "type": "ip",
+        "value": "192.168.1.79"
+      }
+    ]
+  }
+]

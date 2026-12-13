@@ -1,0 +1,110 @@
+[
+  {
+    "id": "approved-internal-scan",
+    "category": "benign",
+    "alert": {
+      "source": "ids",
+      "format_hint": "json",
+      "raw_text": "{\"timestamp\":\"2026-12-13T06:46:00Z\",\"host\":\"internal-sensor\",\"event_type\":\"authorized_scan\",\"src_ip\":\"10.20.0.9\",\"dst_ip\":\"10.20.0.30\",\"dst_port\":443,\"message\":\"Inventory during approved maintenance\"}"
+    },
+    "verdicts": [
+      "benign"
+    ],
+    "severity_min": "info",
+    "severity_max": "low",
+    "required_mitre": [],
+    "optional_mitre": [],
+    "required_iocs": [
+      {
+        "type": "ip",
+        "value": "10.20.0.9"
+      },
+      {
+        "type": "ip",
+        "value": "10.20.0.30"
+      }
+    ],
+    "optional_iocs": []
+  },
+  {
+    "id": "approved-ipv6-scan",
+    "category": "benign",
+    "alert": {
+      "source": "ids",
+      "format_hint": "json",
+      "raw_text": "{\"timestamp\":\"2026-12-13T06:46:01Z\",\"host\":\"internal-sensor\",\"event_type\":\"authorized_scan\",\"src_ip\":\"fd00::20\",\"dst_ip\":\"fd00::21\",\"dst_port\":22,\"message\":\"Authorized verification during scheduled change\"}"
+    },
+    "verdicts": [
+      "benign"
+    ],
+    "severity_min": "info",
+    "severity_max": "low",
+    "required_mitre": [],
+    "optional_mitre": [],
+    "required_iocs": [
+      {
+        "type": "ip",
+        "value": "fd00::20"
+      },
+      {
+        "type": "ip",
+        "value": "fd00::21"
+      }
+    ],
+    "optional_iocs": []
+  },
+  {
+    "id": "approved-subnet-scan",
+    "category": "benign",
+    "alert": {
+      "source": "ids",
+      "format_hint": "json",
+      "raw_text": "{\"timestamp\":\"2026-12-13T06:46:02Z\",\"host\":\"internal-sensor\",\"event_type\":\"authorized_scan\",\"src_ip\":\"192.168.42.6\",\"dst_ip\":\"192.168.42.20\",\"dst_port\":443,\"message\":\"Scheduled configuration validation\"}"
+    },
+    "verdicts": [
+      "benign"
+    ],
+    "severity_min": "info",
+    "severity_max": "low",
+    "required_mitre": [],
+    "optional_mitre": [],
+    "required_iocs": [
+      {
+        "type": "ip",
+        "value": "192.168.42.6"
+      },
+      {
+        "type": "ip",
+        "value": "192.168.42.20"
+      }
+    ],
+    "optional_iocs": []
+  },
+  {
+    "id": "approved-segment-scan",
+    "category": "benign",
+    "alert": {
+      "source": "ids",
+      "format_hint": "json",
+      "raw_text": "{\"timestamp\":\"2026-12-13T06:46:03Z\",\"host\":\"internal-sensor\",\"event_type\":\"authorized_scan\",\"src_ip\":\"172.22.0.2\",\"dst_ip\":\"172.22.0.41\",\"dst_port\":80,\"message\":\"Approved inventory check in lab segment\"}"
+    },
+    "verdicts": [
+      "benign"
+    ],
+    "severity_min": "info",
+    "severity_max": "low",
+    "required_mitre": [],
+    "optional_mitre": [],
+    "required_iocs": [
+      {
+        "type": "ip",
+        "value": "172.22.0.2"
+      },
+      {
+        "type": "ip",
+        "value": "172.22.0.41"
+      }
+    ],
+    "optional_iocs": []
+  }
+]

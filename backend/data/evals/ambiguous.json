@@ -1,0 +1,142 @@
+[
+  {
+    "id": "ssh-single-failure",
+    "category": "ambiguous",
+    "alert": {
+      "source": "siem",
+      "format_hint": "syslog",
+      "raw_text": "Dec 13 06:48:01 bastion sshd[1214]: Failed password for invalid user backup from 192.0.2.115 port 50112 ssh2"
+    },
+    "verdicts": [
+      "inconclusive"
+    ],
+    "severity_min": "info",
+    "severity_max": "low",
+    "required_mitre": [],
+    "optional_mitre": [],
+    "required_iocs": [
+      {
+        "type": "ip",
+        "value": "192.0.2.115"
+      }
+    ],
+    "optional_iocs": [
+      {
+        "type": "user",
+        "value": "backup"
+      },
+      {
+        "type": "process",
+        "value": "sshd"
+      }
+    ]
+  },
+  {
+    "id": "ssh-accepted-lab",
+    "category": "ambiguous",
+    "alert": {
+      "source": "siem",
+      "format_hint": "syslog",
+      "raw_text": "Dec 13 06:48:03 bastion sshd[1216]: Accepted password for lab-user from 203.0.113.121 port 50116 ssh2"
+    },
+    "verdicts": [
+      "inconclusive",
+      "benign"
+    ],
+    "severity_min": "info",
+    "severity_max": "low",
+    "required_mitre": [],
+    "optional_mitre": [],
+    "required_iocs": [
+      {
+        "type": "ip",
+        "value": "203.0.113.121"
+      }
+    ],
+    "optional_iocs": [
+      {
+        "type": "user",
+        "value": "lab-user"
+      },
+      {
+        "type": "process",
+        "value": "sshd"
+      }
+    ]
+  },
+  {
+    "id": "web-health-probe",
+    "category": "ambiguous",
+    "alert": {
+      "source": "ids",
+      "format_hint": "apache/nginx",
+      "raw_text": "192.0.2.140 - - [13/Dec/2026:06:48:08 +0000] \"GET /health HTTP/1.1\" 200 17 \"-\" \"SyntheticProbe\""
+    },
+    "verdicts": [
+      "inconclusive",
+      "benign"
+    ],
+    "severity_min": "info",
+    "severity_max": "low",
+    "required_mitre": [],
+    "optional_mitre": [],
+    "required_iocs": [
+      {
+        "type": "ip",
+        "value": "192.0.2.140"
+      }
+    ],
+    "optional_iocs": []
+  },
+  {
+    "id": "ambiguous-file-hash",
+    "category": "ambiguous",
+    "alert": {
+      "source": "edr",
+      "format_hint": "json",
+      "raw_text": "{\"event_type\":\"file_seen\",\"host\":\"lab-workstation\",\"sha256\":\"a23870f90c81ef2a2b43d852675637e4f9afc177a799bbb990c5b9a862bc9077\",\"message\":\"File observed without further context\"}"
+    },
+    "verdicts": [
+      "inconclusive"
+    ],
+    "severity_min": "info",
+    "severity_max": "low",
+    "required_mitre": [],
+    "optional_mitre": [],
+    "required_iocs": [
+      {
+        "type": "hash",
+        "value": "a23870f90c81ef2a2b43d852675637e4f9afc177a799bbb990c5b9a862bc9077"
+      }
+    ],
+    "optional_iocs": []
+  },
+  {
+    "id": "ambiguous-dns-query",
+    "category": "ambiguous",
+    "alert": {
+      "source": "ids",
+      "format_hint": "json",
+      "raw_text": "{\"event_type\":\"dns_query\",\"host\":\"resolver\",\"src_ip\":\"10.4.0.11\",\"query\":\"updates.example.test\",\"message\":\"A DNS question was recorded\",\"note\":\"Synthetic test event\"}"
+    },
+    "verdicts": [
+      "inconclusive",
+      "benign"
+    ],
+    "severity_min": "info",
+    "severity_max": "low",
+    "required_mitre": [],
+    "optional_mitre": [],
+    "required_iocs": [
+      {
+        "type": "ip",
+        "value": "10.4.0.11"
+      },
+      {
+        "type": "domain",
+        "value": "updates.example.test"
+      }
+    ],
+    "optional_iocs": []
+  }
+]

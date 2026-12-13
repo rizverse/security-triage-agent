@@ -1,0 +1,74 @@
+[
+  {
+    "id": "bad-json",
+    "category": "malformed",
+    "alert": {
+      "source": "manual",
+      "format_hint": "auto",
+      "raw_text": "{\"partial\":"
+    },
+    "verdicts": [
+      "inconclusive"
+    ],
+    "severity_min": "info",
+    "severity_max": "info",
+    "required_mitre": [],
+    "optional_mitre": [],
+    "required_iocs": [],
+    "optional_iocs": []
+  },
+  {
+    "id": "bad-cef",
+    "category": "malformed",
+    "alert": {
+      "source": "manual",
+      "format_hint": "cef",
+      "raw_text": "CEF:0|incomplete|header"
+    },
+    "verdicts": [
+      "inconclusive"
+    ],
+    "severity_min": "info",
+    "severity_max": "info",
+    "required_mitre": [],
+    "optional_mitre": [],
+    "required_iocs": [],
+    "optional_iocs": []
+  },
+  {
+    "id": "bad-event-xml",
+    "category": "malformed",
+    "alert": {
+      "source": "manual",
+      "format_hint": "windows_event",
+      "raw_text": "<Event><System><EventID>4688"
+    },
+    "verdicts": [
+      "inconclusive"
+    ],
+    "severity_min": "info",
+    "severity_max": "info",
+    "required_mitre": [],
+    "optional_mitre": [],
+    "required_iocs": [],
+    "optional_iocs": []
+  },
+  {
+    "id": "bad-binary-text",
+    "category": "malformed",
+    "alert": {
+      "source": "manual",
+      "format_hint": "auto",
+      "raw_text": "\u0000\u0001\u0002 �� [truncated]"
+    },
+    "verdicts": [
+      "inconclusive"
+    ],
+    "severity_min": "info",
+    "severity_max": "info",
+    "required_mitre": [],
+    "optional_mitre": [],
+    "required_iocs": [],
+    "optional_iocs": []
+  }
+]

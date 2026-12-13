@@ -22,6 +22,8 @@ jobs:
       - run: uv run --locked ruff format --check .
       - run: uv run --locked mypy app
       - run: uv run --locked pytest
+      - name: Run offline evaluation gate
+        run: uv run --locked python -m scripts.run_evals --json "$RUNNER_TEMP/astta-evals.json"
 
   compose-smoke:
     runs-on: ubuntu-latest
