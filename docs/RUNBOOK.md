@@ -16,8 +16,10 @@ an ignored local environment file.
 
 New Vercel projects use Fluid compute. Keep the Python package within the standard
 500 MB uncompressed limit and use the configured 60-second invocation duration.
-The 25-second agent budget leaves time for the API and network. Preview
-Deployments can use Vercel Authentication with Standard Protection. Where
+The 25-second agent budget leaves time for the API and network. For the current
+Singapore Neon project, deploy the API with `--regions sin1` in both
+environments. The default Virginia region exceeded the preview readiness
+timeout. Preview deployments can use Vercel Authentication with Standard Protection. Where
 required, use a project-specific automation bypass from secret storage.
 [Vercel FastAPI](https://vercel.com/docs/frameworks/backend/fastapi) · [Function limits](https://vercel.com/docs/functions/limitations) · [Deployment protection](https://vercel.com/docs/deployment-protection)
 
@@ -74,7 +76,10 @@ bundled tool fixture. The database seed is available to configured database-back
 
 1. Verify green CI and confirm the exact commit. Deploy a clean checkout or
    tracked-only archive to each confirmed Preview project. Keep the branch
-   settings and the frontend API origin paired.
+   settings and the frontend API origin paired. Vercel can classify a new
+   project’s first deploy as Production. For a new project, bootstrap with
+   `vercel deploy --prod --skip-domain`, then deploy Preview explicitly with
+   `vercel deploy --target preview`. Leave the staged bootstrap unpromoted.
 2. Run the small smoke test against both Preview origins. Keep preview bypass
    credentials in the process environment and send them only to their own origin.
 3. Apply the validated migration and seed on the confirmed Production branch.
@@ -165,3 +170,24 @@ limits were met in this run.
 The demo admitted three requests and returned 429 with a positive Retry-After
 on the fourth. The local hit p95 was close to the 500 ms target. Network,
 serverless cold starts, and Neon latency are outside this measurement.
+
+
+### First verified release
+
+On December 13, 2026, application commit `a765c82` was deployed to separate
+Vercel environments in `animawatch786-6796`. The API runs in Singapore near
+Neon. Both branches passed Alembic upgrade and database readiness checks,
+including pgvector, and each was seeded with 40 offline ATT&CK techniques.
+
+| Environment | Dashboard | API | Neon branch |
+| --- | --- | --- | --- |
+| Preview | [Protected dashboard](https://astta-dashboard-4t13xubs2-animawatch786-6796.vercel.app) | [Protected API](https://astta-nb5anvawm-animawatch786-6796.vercel.app) | `astta-preview` |
+| Production | [Public dashboard](https://astta-dashboard.vercel.app) | [Public API](https://astta-api.vercel.app) | `production` |
+
+The release smoke test passed in Preview, against the staged Production
+Dashboard, and against both Production aliases after promotion. It verified
+health, readiness, the bundled SSH sample stream, report, demo trace, and
+anonymous denial for private traces and metrics. An uncached Production
+phishing sample used 567 mock tokens against a 4,000-token demo budget.
+Production verification was a smoke test. The performance and rate-limit
+measurements above were collected locally.
