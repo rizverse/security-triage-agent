@@ -5,8 +5,8 @@ from collections.abc import Awaitable, Callable
 import httpx
 from langchain_core.tools import tool
 
-from app.config import Settings
 from app.domain.schemas import DomainModel
+from app.tools.context import current_tool_settings
 from app.tools.executor import ToolExecutor, ToolPolicy, tool_executor
 from app.tools.reputation.models import IPInput, ReputationEnvelope, ReputationResult, URLInput
 from app.tools.reputation.providers import AbuseIPDB, ReputationProvider, URLhaus, VirusTotal
@@ -122,7 +122,7 @@ async def _internal_ip(_: IPInput) -> ReputationResult:
 
 async def _lookup(value: str, *, is_ip: bool) -> tuple[str, ReputationEnvelope]:
     try:
-        settings = Settings()
+        settings = current_tool_settings()
         timeout = settings.tool_timeout_s
         async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
             abuseipdb = AbuseIPDB(client, settings.abuseipdb_api_key, timeout)

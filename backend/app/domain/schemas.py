@@ -102,6 +102,8 @@ class ReportMeta(DomainModel):
     total_tokens: NonNegativeInt
     cost_usd: NonNegativeFloat
     duration_ms: NonNegativeFloat
+    prompt_version: str | None = None
+    demo_mode: bool = False
 
 
 class TriageReport(DomainModel):

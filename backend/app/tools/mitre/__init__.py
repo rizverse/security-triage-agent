@@ -7,6 +7,7 @@ from langchain_core.tools import tool
 from psycopg import OperationalError
 
 from app.config import Settings
+from app.tools.context import current_tool_settings
 from app.tools.executor import ToolExecutor, ToolFailure, ToolPolicy, tool_executor
 from app.tools.mitre.embeddings import Embedder, FakeEmbedder, configured_embedder
 from app.tools.mitre.index import MitreIndex, PostgresMitreIndex, fixture_index
@@ -84,7 +85,7 @@ async def allowed_technique_ids(settings: Settings | None = None) -> set[str]:
 async def retrieve_mitre_techniques(query: str, top_k: int = 5) -> tuple[str, RetrievalEnvelope]:
     """Retrieve the closest ATT&CK techniques by semantic similarity."""
     try:
-        settings = Settings()
+        settings = current_tool_settings()
         async with httpx.AsyncClient(timeout=settings.tool_timeout_s, trust_env=False) as client:
             index, embedder, provider = _backend(settings, client)
             retriever = MitreRetriever(

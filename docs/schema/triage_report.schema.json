@@ -145,6 +145,23 @@
           "minimum": 0,
           "title": "Duration Ms",
           "type": "number"
+        },
+        "prompt_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Prompt Version"
+        },
+        "demo_mode": {
+          "default": false,
+          "title": "Demo Mode",
+          "type": "boolean"
         }
       },
       "required": [

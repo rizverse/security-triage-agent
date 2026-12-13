@@ -148,3 +148,78 @@ metadata for the JSON index. Pass `--stix-file` to import a local STIX bundle.
 The pgvector pytest test uses the fixture seed and skips when `DATABASE_URL`
 is unset. CI applies the migration, seeds the fixture, and tests queries
 against a disposable PostgreSQL service.
+
+## Phase 3 triage loop
+
+The Phase 3 implementation was inspected against LangChain 1.6.0, LangChain
+Core 1.9.4, and LangGraph 1.3.3. The factory uses `init_chat_model` with
+temperature zero, a configured timeout, and no SDK retries. The loop calls
+`BaseChatModel.bind_tools(...).ainvoke(...)`, consumes `AIMessage.tool_calls`, and
+adds `ToolMessage` responses. Final synthesis calls
+`with_structured_output(TriageReport, include_raw=True)` so the raw message is
+available for token accounting. LangGraph is a transitive dependency. The
+explicit LangChain loop owns run budgets and tool authorization.
+[LangChain model interfaces](https://docs.langchain.com/oss/python/langchain/models)
+
+```mermaid
+sequenceDiagram
+    participant CLI
+    participant Agent as Orchestrator
+    participant Model as Selected chat model
+    participant Tools as Phase 2 tools and executor
+    participant Trace as In-memory step recorder
+    CLI->>Agent: Validated Alert
+    Agent->>Model: Versioned prompt and delimited alert data
+    Model-->>Agent: parse_logs tool call
+    Agent->>Tools: Parse the original alert
+    Tools-->>Agent: Normalized records and IOCs
+    Agent->>Trace: Record parser step ID
+    Agent->>Model: Delimited result with evidence ID
+    Model-->>Agent: Reputation or ATT&CK tool calls
+    Agent->>Agent: Authorize, canonicalize, deduplicate, and check budgets
+    Agent->>Tools: Execute each approved unique call
+    Tools-->>Agent: Validated results
+    Agent->>Trace: Record tool steps
+    Agent->>Model: Tool results, then one structured synthesis request
+    Model-->>Agent: Report and token usage
+    Agent->>Trace: Record each model call
+    Agent->>Agent: Validate schema, step IDs, and matching tool evidence
+    Agent-->>CLI: Report and in-memory trace
+```
+
+`LLM_PROVIDERS` orders model candidates. OpenAI, Anthropic, Google GenAI, and
+`mock` are supported. Missing credentials skip a candidate during construction.
+The first available candidate handles the entire run. If the candidate list
+is empty, it defaults to the deterministic mock. The mock uses the same model
+interface and tool loop with offline tool settings.
+
+The default budgets are eight model calls including synthesis, 15 unique tool
+executions, 25 elapsed seconds, and 12,000 reported tokens. The monotonic
+deadline wraps model and tool awaits. Token budgets are checked between calls
+using provider usage, with a partial result if usage cannot be checked. A
+budget stop returns validated observations already gathered. Invalid final
+output returns a failed report with sanitized validation details.
+
+Alert and tool results are JSON-escaped inside distinct data blocks. A run
+records instruction flags and safe step metadata in memory. The tool guard
+permits only the existing triage tools and checks reputation targets against
+canonical parser output. The guard returns the original outcome for repeated
+identical calls. The report validators check that typed IOC and ATT&CK claims
+are supported by their cited successful tool results. LangSmith tracing is
+disabled for this loop.
+
+Configure `LLM_PRICE_TABLE` as a JSON object keyed by `provider:model`, with
+`input` and `output` rates in USD per million tokens. Demo costs are zero.
+Live costs are estimates and require a configured rate. Report trace IDs and
+durations vary across runs. The mock report's other fields and usage are
+deterministic for the same alert and settings.
+
+Run either CLI command from `backend/`.
+
+```console
+uv run python -m scripts.run_triage --sample ssh-brute-force
+uv run python -m scripts.run_triage --file alert.log --json
+```
+
+Regular tests use offline models. The live smoke test requires
+`RUN_LIVE_LLM_TESTS=1`, a configured live model, and its API key.
