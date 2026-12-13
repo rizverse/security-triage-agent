@@ -28,6 +28,7 @@ class Step:
     cost_usd: float | None = None
     model: str | None = None
     provider: str | None = None
+    fallback_reason: str | None = None
 
 
 class Recorder(Protocol):
@@ -67,6 +68,7 @@ class StepRecorder:
                 cost_usd=step.cost_usd,
                 model=step.model,
                 provider=step.provider,
+                fallback_reason=step.fallback_reason,
             )
         )
         return step_id

@@ -9,16 +9,18 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
+from langchain_core.exceptions import OutputParserException
 from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.messages.tool import ToolCall
 from langchain_core.runnables import Runnable
 from langsmith import tracing_context
-from pydantic import ValidationError
+from pydantic import Field, SecretStr, ValidationError
 
 from app.agent.evidence import SCHEMAS, Envelope, Evidence, Outcome, canonical_target
 from app.agent.prompts import PROMPT_VERSION, SanitizedAlert, sanitize_alert, system_prompt
 from app.agent.recorder import Recorder, RunTrace, Step, StepRecorder
+from app.agent.repair import InvalidReport, RepairLoop, invalid_report, parse_report
 from app.config import Settings
 from app.domain.enums import (
     CacheStatus,
@@ -37,6 +39,10 @@ from app.domain.schemas import (
 )
 from app.domain.validators import validate_report
 from app.llm.factory import Candidate, build_candidates
+from app.llm.failures import ModelFailure, classify_failure
+from app.llm.fallback import FallbackRouter, RouterEvent, RoutingFailure
+from app.llm.metrics import MetricsRegistry, llm_metrics
+from app.tools.circuit_breaker import ProviderCircuitBreaker
 from app.tools.context import effective_tool_settings, tool_settings
 from app.tools.log_parser import parse_logs
 from app.tools.mitre import allowed_technique_ids, retrieve_mitre_techniques
@@ -62,6 +68,8 @@ class TriageRun(DomainModel):
 
     report: TriageReport
     trace: RunTrace
+    validation_errors: list[str] = Field(default_factory=list)
+    raw_last_output: str | None = None
 
 
 class _BudgetStop(Exception):
@@ -82,26 +90,48 @@ class AgentOrchestrator:
         candidates: Sequence[Candidate] | None = None,
         clock: Callable[[], float] = time.monotonic,
         recorder_factory: Callable[[], Recorder] = StepRecorder,
+        metrics: MetricsRegistry = llm_metrics,
     ) -> None:
         self._settings = settings
-        self._candidates = tuple(candidates or build_candidates(settings))
+        self._metrics = metrics
+        breaker = ProviderCircuitBreaker(
+            failure_threshold=settings.llm_breaker_failure_threshold,
+            cooldown_s=settings.llm_breaker_cooldown_s,
+            clock=clock,
+        )
+        self._router = FallbackRouter(candidates or build_candidates(settings), breaker, metrics)
         self._clock = clock
         self._recorder_factory = recorder_factory
 
     async def run(self, alert: Alert) -> TriageRun:
-        """Run the first available candidate and return a report even on budget exhaustion."""
+        """Try eligible models while preserving the run's evidence and budgets."""
         state = _Run(
-            alert, self._settings, self._candidates[0], self._clock, self._recorder_factory()
+            alert,
+            self._settings,
+            self._router.first,
+            self._clock,
+            self._recorder_factory(),
+            self._metrics,
         )
-        with tracing_context(enabled=False), tool_settings(state.tool_config):
+        sanitized = sanitize_alert(alert.raw_text)
+        state.instruction_flags = sanitized.flags
+
+        async def invoke(candidate: Candidate) -> TriageReport:
+            return await state.converse(candidate, sanitized)
+
+        with tracing_context(enabled=False):
             try:
-                report = await state.converse(sanitize_alert(alert.raw_text))
+                report = await self._router.run(
+                    invoke, state.record_router, state.check_model_budget
+                )
             except _BudgetStop as stop:
+                self._metrics.increment("partial_runs")
                 report = state.recovery_report(ReportStatus.PARTIAL, str(stop))
-            except _RunFailure as failure:
+            except (_RunFailure, RoutingFailure) as failure:
+                self._metrics.increment("failed_runs")
                 report = state.recovery_report(ReportStatus.FAILED, str(failure))
-            except Exception:
-                report = state.recovery_report(ReportStatus.FAILED, "The triage run failed.")
+
+        invalid = state.last_invalid if report.status == ReportStatus.FAILED else None
         return TriageRun(
             report=report,
             trace=RunTrace(
@@ -110,6 +140,8 @@ class AgentOrchestrator:
                 instruction_flags=state.instruction_flags,
                 steps=state.recorder.snapshot(),
             ),
+            validation_errors=list(invalid.errors) if invalid else [],
+            raw_last_output=invalid.raw_output if invalid else None,
         )
 
 
@@ -121,12 +153,23 @@ class _Run:
         candidate: Candidate,
         clock: Callable[[], float],
         recorder: Recorder,
+        metrics: MetricsRegistry,
     ) -> None:
         self.alert = alert
         self.settings = settings
         self.candidate = candidate
         self.clock = clock
         self.recorder = recorder
+        self.metrics = metrics
+        self.from_fallback = False
+        self.last_invalid: InvalidReport | None = None
+        self.mitre_config: Settings | None = None
+        self.allowed_mitre_ids: set[str] | None = None
+        self.secrets = tuple(
+            field.get_secret_value()
+            for field in vars(settings).values()
+            if isinstance(field, SecretStr)
+        )
         self.tool_config = effective_tool_settings(settings, demo=candidate.demo)
         self.started = clock()
         self.trace_id = uuid4()
@@ -150,6 +193,50 @@ class _Run:
         if self.tokens >= self.settings.agent_token_budget:
             raise _BudgetStop("LLM token budget exhausted.")
 
+    def check_model_budget(self) -> None:
+        """Check cumulative limits before starting another model call."""
+        self._check_budget()
+        if self.model_steps >= self.settings.agent_max_steps:
+            raise _BudgetStop("LLM step budget exhausted.")
+
+    def record_router(self, event: RouterEvent) -> None:
+        """Record provider skips and successful admissions to fallback candidates."""
+        target = event.target
+        if target is not None:
+            self.from_fallback = True
+        self.recorder.record(
+            Step(
+                TraceStepType.ROUTER,
+                event.kind,
+                datetime.now(UTC),
+                0,
+                TraceStepStatus.SUCCESS if target is not None else TraceStepStatus.SKIPPED,
+                inputs={
+                    "from_model": event.source.label,
+                    "to_model": target.label if target else None,
+                },
+                fallback_reason=event.reason,
+                provider=(target or event.source).provider,
+            )
+        )
+
+    def note_invalid(self, failure: InvalidReport) -> None:
+        """Retain safe feedback and record a rejected output."""
+        self.last_invalid = failure
+        self.recorder.record(
+            Step(
+                TraceStepType.VALIDATION,
+                "validate",
+                datetime.now(UTC),
+                0,
+                TraceStepStatus.ERROR,
+                error="invalid_report",
+                outputs={"errors": list(failure.errors)},
+                model=self.candidate.label,
+                provider=self.candidate.provider,
+            )
+        )
+
     async def _within_time[T](self, invoke: Callable[[], Awaitable[T]]) -> T:
         remaining = self._remaining()
         if remaining <= 0:
@@ -166,17 +253,24 @@ class _Run:
     def _meta(self) -> ReportMeta:
         return ReportMeta(
             trace_id=self.trace_id,
-            model=self.candidate.label,
+            model=(
+                f"mock:{self.candidate.label}"
+                if self.candidate.demo and "mock" not in self.candidate.label
+                else self.candidate.label
+            ),
             cache=CacheStatus.BYPASS,
             total_tokens=self.tokens,
             cost_usd=self.cost,
             duration_ms=max(0, (self.clock() - self.started) * 1000),
             prompt_version=PROMPT_VERSION,
             demo_mode=self.candidate.demo,
+            from_fallback=self.from_fallback,
         )
 
     def _notes(self) -> list[str]:
         notes = self.evidence.limitations()
+        if self.candidate.demo:
+            notes.append("generated by offline mock model")
         if self.instruction_flags:
             notes.append("Instruction-like alert content was treated as data.")
         if not self.candidate.demo and self.candidate.label not in self.settings.llm_price_table:
@@ -186,6 +280,9 @@ class _Run:
     def recovery_report(self, status: ReportStatus, reason: str) -> TriageReport:
         """Preserve corroborated observations when synthesis cannot finish."""
         partial = status == ReportStatus.PARTIAL
+        validation_errors = (
+            list(self.last_invalid.errors) if not partial and self.last_invalid else []
+        )
         return TriageReport(
             schema_version="1.0",
             alert_id=self.alert_id,
@@ -201,33 +298,65 @@ class _Run:
             mitre=[],
             timeline=self.evidence.timeline(),
             recommended_actions=[],
-            limitations=[reason, *self._notes()],
+            limitations=[reason, *validation_errors, *self._notes()],
             meta=self._meta(),
         )
 
-    async def converse(self, alert_input: SanitizedAlert) -> TriageReport:
-        """Plan, execute tools, and request one structured final report."""
-        self.instruction_flags = alert_input.flags
-        chat = self.candidate.model
-        planner = chat.bind_tools(list(_TOOLS.values()))
-        messages: list[BaseMessage] = [
+    async def converse(self, candidate: Candidate, alert_input: SanitizedAlert) -> TriageReport:
+        """Gather evidence once, then synthesize with the current candidate."""
+        self.candidate = candidate
+        self.tool_config = effective_tool_settings(self.settings, demo=candidate.demo)
+        chat = candidate.model
+        base: list[BaseMessage] = [
             SystemMessage(content=system_prompt()),
             HumanMessage(content=alert_input.text),
         ]
+        with tool_settings(self.tool_config):
+            if not self.memo:
+                await self._gather(chat.bind_tools(list(_TOOLS.values())), list(base))
+
+            synthesize = chat.with_structured_output(TriageReport, include_raw=True)
+            messages = [
+                *base,
+                self.evidence.synthesis_message(),
+                HumanMessage(content=_FINAL_REQUEST),
+            ]
+            repair = RepairLoop(
+                attempts=self.settings.llm_repair_attempts,
+                recorder=self.recorder,
+                metrics=self.metrics,
+                clock=self.clock,
+                check_budget=self.check_model_budget,
+                note_invalid=self.note_invalid,
+            )
+
+            async def generate(name: str, conversation: list[BaseMessage]) -> object:
+                return await self._model_step(synthesize, name, conversation)
+
+            return await repair.run(
+                messages,
+                generate,
+                self._validate_final,
+                evidence_ids=sorted(
+                    item.step_id for item in self.evidence.outcomes if item.result.ok
+                ),
+                model=candidate.label,
+                provider=candidate.provider,
+            )
+
+    async def _gather(
+        self,
+        planner: Runnable[LanguageModelInput, Any],
+        messages: list[BaseMessage],
+    ) -> None:
         while True:
             response = await self._model_step(planner, "plan", messages)
             if not isinstance(response, AIMessage) or response.invalid_tool_calls:
                 raise _RunFailure("The model returned an invalid tool-call response.")
             if not response.tool_calls:
-                break
+                return
             messages.append(response)
             messages.extend(await self._tool_batch(response.tool_calls))
-
-        synthesize = chat.with_structured_output(TriageReport, include_raw=True)
-        final = await self._model_step(
-            synthesize, "synthesize", [*messages, HumanMessage(content=_FINAL_REQUEST)]
-        )
-        return await self._validate_final(final)
 
     async def _model_step(
         self,
@@ -235,9 +364,7 @@ class _Run:
         name: str,
         messages: list[BaseMessage],
     ) -> Any:
-        self._check_budget()
-        if self.model_steps >= self.settings.agent_max_steps:
-            raise _BudgetStop("LLM step budget exhausted.")
+        self.check_model_budget()
         self.model_steps += 1
         started, tick = datetime.now(UTC), self.clock()
         incoming = outgoing = 0
@@ -268,12 +395,18 @@ class _Run:
             if not replied:
                 status, error = TraceStepStatus.TIMEOUT, "time_budget"
             raise
+        except (OutputParserException, ValidationError) as exc:
+            if name == "plan":
+                status, error = TraceStepStatus.ERROR, "programmer_error"
+                raise
+            status, error = TraceStepStatus.ERROR, "structured_output_invalid"
+            return {"raw": getattr(exc, "llm_output", None), "parsing_error": exc}
         except Exception as exc:
-            status, error = TraceStepStatus.ERROR, "model_error"
-            detail = _validation_details(exc)
-            if name == "synthesize" and detail:
-                raise _RunFailure(f"Report validation failed ({detail}).") from None
-            raise _RunFailure("The selected model call failed.") from None
+            failure = classify_failure(exc)
+            status, error = TraceStepStatus.ERROR, failure.code
+            if failure.programmer_error:
+                raise
+            raise ModelFailure(failure) from None
         finally:
             self.recorder.record(
                 Step(
@@ -292,28 +425,21 @@ class _Run:
             )
 
     async def _validate_final(self, final: object) -> TriageReport:
-        if not isinstance(final, dict) or final.get("parsing_error") is not None:
-            details = _validation_details(
-                final.get("parsing_error") if isinstance(final, dict) else None
-            )
-            raise _RunFailure(
-                f"Report validation failed ({details or 'structured output was invalid'})."
+        report = parse_report(final, self.secrets)
+        if report.mitre and self.allowed_mitre_ids is None:
+            settings = self.mitre_config or self.tool_config
+            self.allowed_mitre_ids = await self._within_time(
+                lambda: allowed_technique_ids(settings)
             )
         try:
-            report = TriageReport.model_validate(final.get("parsed"))
-            ids = (
-                await self._within_time(lambda: allowed_technique_ids(self.tool_config))
-                if report.mitre
-                else set()
-            )
             validate_report(
-                report, {item.step_id for item in self.evidence.outcomes if item.result.ok}, ids
+                report,
+                {item.step_id for item in self.evidence.outcomes if item.result.ok},
+                self.allowed_mitre_ids or set(),
             )
             self.evidence.validate_citations(report)
-        except ValidationError as error:
-            raise _RunFailure(f"Report validation failed ({_validation_details(error)}).") from None
         except ValueError as error:
-            raise _RunFailure(f"Report validation failed ({error}).") from None
+            raise invalid_report(final, str(error).split(". "), self.secrets) from None
         self._check_budget()
         limitations = self.evidence.limitations()
         return report.model_copy(
@@ -436,6 +562,8 @@ class _Run:
             )
         )
         outcome = Outcome(name, step_id, result, target)
+        if name == "retrieve_mitre_techniques" and result.ok:
+            self.mitre_config = self.tool_config
         self.memo[key] = outcome
         self.evidence.outcomes.append(outcome)
         self._check_budget()
@@ -452,18 +580,3 @@ def _tool_order(call: ToolCall) -> tuple[int, str]:
         return _ORDER[name], canonical_target(name, value)
     except ValueError:
         return _ORDER[name], ""
-
-
-def _validation_details(error: object) -> str | None:
-    cause = error.__cause__ if isinstance(error, BaseException) else None
-    validation = error if isinstance(error, ValidationError) else cause
-    if not isinstance(validation, ValidationError):
-        return None
-    details = []
-    for item in validation.errors(include_input=False, include_context=False, include_url=False)[
-        :8
-    ]:
-        field = item["loc"][0] if item["loc"] else None
-        safe_field = field if field in TriageReport.model_fields else "report"
-        details.append(f"{safe_field} {item['type']}")
-    return ", ".join(details)

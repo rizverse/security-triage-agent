@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from langchain_core.messages import BaseMessage, ToolMessage
+from langchain_core.messages import BaseMessage, HumanMessage, ToolMessage
 from pydantic import ValidationError
 
 from app.agent.prompts import unwrap_data, wrap_data
@@ -42,19 +42,21 @@ class Outcome:
     result: Envelope
     target: str | None = None
 
+    def as_data(self) -> dict[str, object]:
+        """Return the provider-neutral content for a tool outcome."""
+        return {
+            "name": self.name,
+            "step_id": self.step_id,
+            "target": self.target,
+            "result": self.result.model_dump(mode="json"),
+        }
+
     def tool_message(self, call_id: str) -> ToolMessage:
         """Keep untrusted result text delimited in the model conversation."""
         return ToolMessage(
             name=self.name,
             tool_call_id=call_id,
-            content=wrap_data(
-                {
-                    "step_id": self.step_id,
-                    "target": self.target,
-                    "result": self.result.model_dump(mode="json"),
-                },
-                "TOOL_DATA",
-            ),
+            content=wrap_data(self.as_data(), "TOOL_DATA"),
             status="success" if self.result.ok else "error",
         )
 
@@ -65,32 +67,46 @@ class Evidence:
     def __init__(self) -> None:
         self.outcomes: list[Outcome] = []
 
+    def synthesis_message(self) -> HumanMessage:
+        """Pass gathered evidence without transferring provider-specific tool protocol."""
+        return HumanMessage(
+            content=wrap_data({"evidence": [item.as_data() for item in self.outcomes]}, "TOOL_DATA")
+        )
+
     @classmethod
     def from_messages(cls, messages: list[BaseMessage]) -> "Evidence":
-        """Reconstruct evidence from the same tool messages a live model receives."""
+        """Reconstruct evidence from either tool history or a synthesis snapshot."""
         evidence = cls()
         seen: set[str] = set()
         for message in messages:
-            if not isinstance(message, ToolMessage) or not isinstance(message.content, str):
+            if not isinstance(message.content, str) or not message.content.startswith(
+                "<TOOL_DATA>"
+            ):
                 continue
             data = unwrap_data(message.content, "TOOL_DATA")
-            step_id, target = data.get("step_id"), data.get("target")
-            if not isinstance(step_id, str) or step_id in seen or message.name is None:
+            items = data.get("evidence") if isinstance(message, HumanMessage) else [data]
+            if not isinstance(items, list):
                 continue
-            schema: type[Any] = SCHEMAS.get(message.name, ToolResult[None])
-            try:
-                result = schema.model_validate(data["result"])
-            except ValidationError:
-                continue
-            evidence.outcomes.append(
-                Outcome(
-                    message.name,
-                    step_id,
-                    result,
-                    target if isinstance(target, str) else None,
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                name, step_id, target = item.get("name"), item.get("step_id"), item.get("target")
+                if not isinstance(name, str) or not isinstance(step_id, str) or step_id in seen:
+                    continue
+                schema: type[Any] = SCHEMAS.get(name, ToolResult[None])
+                try:
+                    result = schema.model_validate(item.get("result"))
+                except ValidationError:
+                    continue
+                evidence.outcomes.append(
+                    Outcome(
+                        name,
+                        step_id,
+                        result,
+                        target if isinstance(target, str) else None,
+                    )
                 )
-            )
-            seen.add(step_id)
+                seen.add(step_id)
         return evidence
 
     def events(self) -> list[NormalizedEvent]:

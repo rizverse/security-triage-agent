@@ -1,4 +1,4 @@
-"""Run Phase 3 triage on a bundled sample or an alert/log file."""
+"""Run triage on a bundled sample or an alert/log file."""
 
 import argparse
 import asyncio
@@ -10,6 +10,7 @@ from app.api.routes_samples import list_samples
 from app.config import Settings
 from app.domain.enums import AlertSource, ReportStatus
 from app.domain.schemas import Alert
+from app.llm.metrics import metrics_snapshot
 
 
 def read_alert(path: Path) -> Alert:
@@ -24,10 +25,13 @@ def read_alert(path: Path) -> Alert:
     return Alert(source=AlertSource.MANUAL, raw_text=content)
 
 
-def print_run(result: TriageRun, *, as_json: bool) -> None:
+def print_run(result: TriageRun, *, as_json: bool, metrics: bool = False) -> None:
     """Print the report followed by trace steps, or one machine-readable document."""
     if as_json:
-        print(result.model_dump_json(indent=2))
+        payload = result.model_dump(mode="json")
+        if metrics:
+            payload["metrics"] = metrics_snapshot().model_dump(mode="json")
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
         return
     report = result.report
     print(f"{report.alert_id} | {report.status} | {report.verdict}/{report.severity}")
@@ -47,9 +51,14 @@ def print_run(result: TriageRun, *, as_json: bool) -> None:
     print()
     print("Steps")
     for step in result.trace.steps:
-        print(f"{step.step_id:>3} {step.type.value:<4} {step.name:<28} {step.status.value}")
+        detail = step.fallback_reason or step.error
+        suffix = f" ({detail})" if detail else ""
+        print(f"{step.step_id:>3} {step.type.value:<4} {step.name:<28} {step.status.value}{suffix}")
     if result.trace.instruction_flags:
         print("Instruction flags — " + ", ".join(result.trace.instruction_flags))
+    if metrics:
+        print("\nReliability metrics")
+        print(metrics_snapshot().model_dump_json(indent=2))
 
 
 def main() -> None:
@@ -60,13 +69,14 @@ def main() -> None:
     inputs.add_argument("--sample", choices=sorted(samples))
     inputs.add_argument("--file", type=Path)
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--metrics", action="store_true")
     args = parser.parse_args()
     try:
         alert = samples[args.sample] if args.sample else read_alert(args.file)
         result = asyncio.run(AgentOrchestrator(Settings()).run(alert))
     except (ValueError, OSError) as error:
         parser.exit(2, f"Unable to start triage ({type(error).__name__}).\n")
-    print_run(result, as_json=args.json)
+    print_run(result, as_json=args.json, metrics=args.metrics)
     if result.report.status == ReportStatus.FAILED:
         raise SystemExit(1)
 

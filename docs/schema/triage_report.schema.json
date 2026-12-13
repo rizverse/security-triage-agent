@@ -162,6 +162,11 @@
           "default": false,
           "title": "Demo Mode",
           "type": "boolean"
+        },
+        "from_fallback": {
+          "default": false,
+          "title": "From Fallback",
+          "type": "boolean"
         }
       },
       "required": [

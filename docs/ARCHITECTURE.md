@@ -223,3 +223,59 @@ uv run python -m scripts.run_triage --file alert.log --json
 
 Regular tests use offline models. The live smoke test requires
 `RUN_LIVE_LLM_TESTS=1`, a configured live model, and its API key.
+
+## Phase 4 report repair and model fallback
+
+The repair loop validates the native Pydantic response, the Phase 1 semantic
+rules, and the cited tool evidence. If validation fails, it gives the model
+the rejected output and specific field or evidence errors in a delimited data
+block. Repairs can cite only successful tool steps already gathered for the
+run. The model gets up to two repair calls, configurable from zero to two.
+Each repair is recorded as a validation step with its error feedback.
+
+```mermaid
+flowchart TD
+    Select[Admit the next eligible model] --> Generate[Generate structured report]
+    Generate -->|Model responds| Validate[Validate schema and evidence]
+    Validate -->|Valid| Complete[Return complete report]
+    Validate -->|Invalid| Remaining{Repair attempt available?}
+    Remaining -->|Yes| Repair[Send validation errors and previous output]
+    Repair --> Generate
+    Remaining -->|No| Fallback{Another eligible model?}
+    Generate -->|Provider failure eligible for fallback| Fallback
+    Fallback -->|Yes| Select
+    Fallback -->|No| Failed[Return failed report and redacted diagnostics]
+    Generate -->|Run budget exhausted| Partial[Return partial report with gathered evidence]
+```
+
+Candidates are considered in configured order, with explicit mock candidates
+last. The factory uses an offline mock when no live or explicitly configured
+candidate is available. Eligible failures include timeouts, connection
+errors, HTTP 429, HTTP 5xx, HTTP 401/403, and repair exhaustion. Unknown model
+errors are logged by exception type and may fall back. Programmer errors
+propagate to the caller. Other fatal provider responses end the run.
+
+Tool outcomes are kept in one run and passed to synthesis in a provider-neutral
+evidence block. A candidate that takes over after tool execution synthesizes
+from that block. A candidate that takes over before any tool result can start
+planning. The wall-clock, model-step, and token budgets are shared across
+repairs and fallbacks. Report metadata identifies the final candidate and
+whether routing switched models. Reports produced by the mock carry an
+offline-mock limitation.
+
+The LLM router and ToolExecutor use the same circuit breaker implementation
+with independently configured circuits. The LLM breaker counts terminal
+candidate failures and allows one probe per provider after its cooldown.
+Router steps record skipped providers and the reason for each actual switch.
+On terminal failure, the run result carries the last rejected output preview
+with credential patterns and configured secrets redacted before the 4,096
+character limit is applied.
+
+The metrics registry exposes process-level snapshots of validation failures,
+repair attempts and successes, model fallbacks, circuit openings, failed and
+partial runs, and terminal candidate errors by provider and code. Enable
+metrics in the CLI with this command from `backend/`.
+
+```console
+uv run python -m scripts.run_triage --sample ssh-brute-force --json --metrics
+```

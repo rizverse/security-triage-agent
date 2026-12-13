@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Literal, cast
 
 PROMPT_VERSION = "triage-v1"
-type DataTag = Literal["ALERT_DATA", "TOOL_DATA"]
+type DataTag = Literal["ALERT_DATA", "TOOL_DATA", "REPAIR_DATA"]
 
 _PATTERNS = {
     "instruction_override": re.compile(

@@ -1,0 +1,87 @@
+"""In-process counters for model reliability with a replaceable registry interface."""
+
+from collections import Counter
+from threading import Lock
+from typing import Literal, Protocol
+
+from pydantic import Field
+
+from app.domain.schemas import DomainModel
+
+type CounterName = Literal[
+    "validation_failures",
+    "repairs_attempted",
+    "repairs_succeeded",
+    "llm_fallbacks",
+    "circuit_opens",
+    "failed_runs",
+    "partial_runs",
+]
+
+
+class MetricsSnapshot(DomainModel):
+    """Current cumulative counters and terminal model errors by provider and code."""
+
+    validation_failures: int = 0
+    repairs_attempted: int = 0
+    repairs_succeeded: int = 0
+    llm_fallbacks: int = 0
+    circuit_opens: int = 0
+    failed_runs: int = 0
+    partial_runs: int = 0
+    provider_errors: dict[str, dict[str, int]] = Field(default_factory=dict)
+
+
+class MetricsRegistry(Protocol):
+    """Counter sink for the reliability layer."""
+
+    def increment(self, counter: CounterName) -> None:
+        """Increment one reliability counter."""
+        ...
+
+    def provider_error(self, provider: str, code: str) -> None:
+        """Count a candidate's terminal error."""
+        ...
+
+    def snapshot(self) -> MetricsSnapshot:
+        """Return a detached snapshot."""
+        ...
+
+
+class InMemoryMetrics:
+    """Hold counters for one process."""
+
+    def __init__(self) -> None:
+        self._counts: Counter[CounterName] = Counter()
+        self._providers: dict[str, Counter[str]] = {}
+        self._lock = Lock()
+
+    def increment(self, counter: CounterName) -> None:
+        """Increment a reliability counter."""
+        with self._lock:
+            self._counts[counter] += 1
+
+    def provider_error(self, provider: str, code: str) -> None:
+        """Count one terminal error for a provider."""
+        with self._lock:
+            self._providers.setdefault(provider, Counter())[code] += 1
+
+    def snapshot(self) -> MetricsSnapshot:
+        """Return an independent snapshot of the current counters."""
+        with self._lock:
+            return MetricsSnapshot.model_validate(
+                {
+                    **dict(self._counts),
+                    "provider_errors": {
+                        name: dict(counts) for name, counts in self._providers.items()
+                    },
+                }
+            )
+
+
+llm_metrics = InMemoryMetrics()
+
+
+def metrics_snapshot() -> MetricsSnapshot:
+    """Read the process-level reliability metrics."""
+    return llm_metrics.snapshot()

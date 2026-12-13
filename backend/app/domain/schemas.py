@@ -104,6 +104,7 @@ class ReportMeta(DomainModel):
     duration_ms: NonNegativeFloat
     prompt_version: str | None = None
     demo_mode: bool = False
+    from_fallback: bool = False
 
 
 class TriageReport(DomainModel):

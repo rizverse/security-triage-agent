@@ -4,12 +4,12 @@ import asyncio
 import random
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
 
 import httpx
 from pydantic import BaseModel, Field
 
 from app.domain.schemas import DomainModel, ToolResult
+from app.tools.circuit_breaker import ProviderCircuitBreaker
 
 type Clock = Callable[[], float]
 type Sleep = Callable[[float], Awaitable[None]]
@@ -30,14 +30,6 @@ class ToolFailure(Exception):
         super().__init__(code)
         self.code = code
         self.retryable = retryable
-
-
-@dataclass
-class _Circuit:
-    failures: int = 0
-    open_until: float | None = None
-    probing: bool = False
-    generation: int = 0
 
 
 def _classify(error: Exception) -> ToolFailure:
@@ -72,39 +64,18 @@ class ToolExecutor:
         if concurrency < 1 or failure_threshold < 1 or cooldown_s < 0:
             raise ValueError("Invalid executor limits")
         self._slots = asyncio.Semaphore(concurrency)
-        self._threshold = failure_threshold
-        self._cooldown = cooldown_s
         self.clock = clock
         self._sleep = sleep
         self._jitter = jitter
-        self._circuits: dict[str, _Circuit] = {}
+        self._breaker = ProviderCircuitBreaker(
+            failure_threshold=failure_threshold,
+            cooldown_s=cooldown_s,
+            clock=clock,
+        )
 
     def elapsed_ms(self, started: float) -> float:
         """Return elapsed milliseconds using the injected clock."""
         return max(0, (self.clock() - started) * 1_000)
-
-    def _permit(self, provider: str) -> tuple[_Circuit, int] | None:
-        circuit = self._circuits.setdefault(provider, _Circuit())
-        if circuit.open_until is not None:
-            if self.clock() < circuit.open_until or circuit.probing:
-                return None
-            circuit.probing = True
-        return circuit, circuit.generation
-
-    def _finish(self, circuit: _Circuit, generation: int, failure: ToolFailure | None) -> None:
-        if circuit.generation != generation:
-            return
-        circuit.probing = False
-        if failure is None or not (
-            failure.retryable or failure.code in {"invalid_response", "tool_error"}
-        ):
-            circuit.failures = 0
-            circuit.open_until = None
-        else:
-            circuit.failures += 1
-            if circuit.open_until is not None or circuit.failures >= self._threshold:
-                circuit.open_until = self.clock() + self._cooldown
-                circuit.generation += 1
 
     async def _attempt[Input: BaseModel, Output: BaseModel](
         self,
@@ -139,13 +110,17 @@ class ToolExecutor:
         try:
             started = self.clock()
             if use_breaker:
-                ticket = self._permit(provider)
+                ticket = self._breaker.acquire(provider)
                 if ticket is None:
                     return ToolResult(ok=False, provider=provider, error="circuit_open")
 
             output, failure = await self._run(operation, inputs, output_schema, policy)
             if ticket is not None:
-                self._finish(*ticket, failure)
+                self._breaker.finish(
+                    ticket,
+                    failed=failure is not None
+                    and (failure.retryable or failure.code in {"invalid_response", "tool_error"}),
+                )
             return ToolResult(
                 ok=failure is None,
                 data=output,
@@ -156,8 +131,8 @@ class ToolExecutor:
         except Exception:
             return ToolResult(ok=False, provider=provider, error="tool_error")
         finally:
-            if ticket is not None and ticket[0].generation == ticket[1]:
-                ticket[0].probing = False
+            if ticket is not None:
+                self._breaker.release(ticket)
 
     async def _run[Input: BaseModel, Output: BaseModel](
         self,

@@ -164,12 +164,13 @@ class _BadFinal(MockLLM):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("schema_error", [True, False])
-async def test_bad_final_report_fails_without_second_model(schema_error: bool) -> None:
+async def test_bad_final_report_fails_with_one_model_and_no_repairs(schema_error: bool) -> None:
     models = [
         Candidate("mock", "bad", _BadFinal(schema_error=schema_error), demo=True),
-        Candidate("mock", "unused", MockLLM(), demo=True),
     ]
-    run = await AgentOrchestrator(Settings(), candidates=models).run(_SAMPLES["ssh-brute-force"])
+    run = await AgentOrchestrator(Settings(llm_repair_attempts=0), candidates=models).run(
+        _SAMPLES["ssh-brute-force"]
+    )
     assert run.report.status == "failed"
     assert len([step for step in run.trace.steps if step.name == "synthesize"]) == 1
     assert {step.model for step in run.trace.steps if step.type == "llm"} == {"bad"}

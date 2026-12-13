@@ -63,3 +63,11 @@ class Settings(BaseSettings):
         default=25, gt=0, allow_inf_nan=False, validation_alias="AGENT_TIME_BUDGET_S"
     )
     agent_token_budget: int = Field(default=12_000, ge=1, validation_alias="AGENT_TOKEN_BUDGET")
+
+    llm_repair_attempts: int = Field(default=2, ge=0, le=2, validation_alias="LLM_REPAIR_ATTEMPTS")
+    llm_breaker_failure_threshold: int = Field(
+        default=3, ge=1, validation_alias="LLM_BREAKER_FAILURE_THRESHOLD"
+    )
+    llm_breaker_cooldown_s: float = Field(
+        default=30, ge=0, allow_inf_nan=False, validation_alias="LLM_BREAKER_COOLDOWN_S"
+    )
