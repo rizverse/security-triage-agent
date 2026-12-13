@@ -67,3 +67,15 @@ test("mobile navigation works and Lighthouse accessibility is at least 90", asyn
   console.log(stdout.trim());
   expect(stdout).toMatch(/Lighthouse accessibility: (?:9\d|100)\/100/);
 });
+
+
+test("release smoke verifies dashboard and API without operator credentials", async () => {
+  const { stdout } = await promisify(execFile)(process.execPath, ["scripts/smoke.mjs"], {
+    env: {
+      ...process.env,
+      ASTTA_SMOKE_API_ORIGIN: "http://127.0.0.1:8188",
+      ASTTA_SMOKE_DASHBOARD_ORIGIN: "http://127.0.0.1:3188",
+    },
+  });
+  expect(stdout).toContain("Release smoke passed");
+});

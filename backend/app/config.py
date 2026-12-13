@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "Autonomous Security & Threat Triage Agent"
+    database_required: bool = Field(default=False, validation_alias="DATABASE_REQUIRED")
     database_url: SecretStr | None = Field(default=None, validation_alias="DATABASE_URL")
     database_url_direct: SecretStr | None = Field(
         default=None, validation_alias="DATABASE_URL_DIRECT"
@@ -119,6 +120,10 @@ class Settings(BaseSettings):
     cors_origins: list[str] = Field(default_factory=list, validation_alias="CORS_ORIGINS")
     api_rate_limit: int = Field(default=60, ge=1, validation_alias="API_RATE_LIMIT")
     demo_rate_limit: int = Field(default=5, ge=1, validation_alias="DEMO_RATE_LIMIT")
+    demo_global_rate_limit: int = Field(default=40, ge=1, validation_alias="DEMO_GLOBAL_RATE_LIMIT")
+    demo_token_budget: int = Field(
+        default=4000, ge=1, le=4000, validation_alias="DEMO_TOKEN_BUDGET"
+    )
     api_rate_window_s: int = Field(default=60, ge=1, validation_alias="API_RATE_WINDOW_S")
     api_max_body_bytes: int = Field(default=131072, ge=1, validation_alias="API_MAX_BODY_BYTES")
 

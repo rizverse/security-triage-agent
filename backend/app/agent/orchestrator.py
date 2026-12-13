@@ -49,6 +49,7 @@ from app.llm.factory import Candidate, build_candidates
 from app.llm.failures import ModelFailure, classify_failure
 from app.llm.fallback import FallbackRouter, RouterEvent, RoutingFailure
 from app.llm.metrics import MetricsRegistry, llm_metrics
+from app.llm.mock_llm import MockLLM
 from app.observability.logging import correlate, emit
 from app.observability.store import StoredTrace, TraceStore, build_trace_store
 from app.observability.tracer import (
@@ -128,6 +129,7 @@ class AgentOrchestrator:
         cache_store: CacheStore | None = None,
         invoke_tool: ToolInvoker = _invoke_tool,
         technique_ids: set[str] | None = None,
+        allow_trace_export: bool = True,
     ) -> None:
         self._settings = settings
         self._metrics = metrics
@@ -149,6 +151,7 @@ class AgentOrchestrator:
         self.store = store if store is not None else build_trace_store(settings)
         self._invoke_tool = invoke_tool
         self._technique_ids = technique_ids
+        self._allow_trace_export = allow_trace_export
 
     async def run(
         self,
@@ -321,7 +324,7 @@ class AgentOrchestrator:
                 level=logging.ERROR,
                 error_type=type(error).__name__,
             )
-        if tracing_is_enabled():
+        if self._allow_trace_export and tracing_is_enabled():
             export_langsmith(stored, self._settings.log_level)
         self._metrics.record_run(
             report.meta.duration_ms,
@@ -592,6 +595,10 @@ class _Run:
         messages: list[BaseMessage],
     ) -> Any:
         self.check_model_budget()
+        model = self.candidate.model
+        if self.candidate.demo and isinstance(model, MockLLM):
+            if self.tokens + model.maximum_usage(len(messages)) > self.settings.agent_token_budget:
+                raise _BudgetStop("Agent token budget exhausted.")
         self.model_steps += 1
         started, tick = datetime.now(UTC), self.clock()
         incoming = outgoing = 0

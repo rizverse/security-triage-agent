@@ -129,6 +129,9 @@ def _call(name: str, args: dict[str, Any], call_id: str) -> ToolCall:
     return ToolCall(name=name, args=args, id=call_id, type="tool_call")
 
 
+_MAX_TOOL_CALLS = 8
+
+
 class MockLLM(BaseChatModel):
     """Replay tool-call plans from observed events, with deterministic usage."""
 
@@ -149,11 +152,16 @@ class MockLLM(BaseChatModel):
         names = tuple(convert_to_openai_tool(tool)["function"]["name"] for tool in tools)
         return self.bind(mock_tools=names, **kwargs)
 
+    @staticmethod
+    def maximum_usage(message_count: int) -> int:
+        """Bound scripted token usage before a model call starts."""
+        return 48 + 7 * message_count + 24 + 5 * _MAX_TOOL_CALLS
+
     def _plan(self, evidence: Evidence) -> list[ToolCall]:
         if not any(item.name == "parse_logs" for item in evidence.outcomes):
             return [_call("parse_logs", {"raw_text": "USE_CURRENT_ALERT"}, "mock-parse")]
         observed = {(item.name, item.target) for item in evidence.outcomes}
-        pending = sorted(evidence.lookup_targets() - observed)[:8]
+        pending = sorted(evidence.lookup_targets() - observed)[:_MAX_TOOL_CALLS]
         if pending and not any(name.startswith("lookup_") for name, _ in observed):
             return [
                 _call(

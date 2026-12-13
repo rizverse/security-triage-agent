@@ -67,6 +67,7 @@ class Access:
         except ValueError:
             client = "unknown"
         await self._charge("demo", _digest(client).hex(), self._settings.demo_rate_limit)
+        await self._charge("demo-global", "all", self._settings.demo_global_rate_limit)
 
     async def _charge(self, scope: str, subject: str, maximum: int) -> None:
         try:

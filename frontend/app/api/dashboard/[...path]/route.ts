@@ -1,5 +1,5 @@
 import "server-only";
-import { dashboardRoute, operatorKey, readJsonBody } from "@/lib/gateway";
+import { allowsPostOrigin, dashboardRoute, operatorKey, readJsonBody, upstreamOrigin, validOperatorConfig } from "@/lib/gateway";
 
 type Context = { params: Promise<{ path: string[] }> };
 
@@ -14,12 +14,15 @@ async function handle(request: Request, context: Context) {
   const path = (await context.params).path.join("/");
   const route = dashboardRoute(request.method, path);
   if (!route) return problem(404, "Dashboard route not found.");
+  if (request.method === "POST" && !allowsPostOrigin(request)) {
+    return problem(403, "Cross-origin dashboard writes are disabled.");
+  }
 
   let key: string | null = null;
   if (route !== "public") {
     const configuredKey = process.env.DASHBOARD_API_KEY;
     const password = process.env.DASHBOARD_PASSWORD;
-    if (!configuredKey || !password || configuredKey === password) {
+    if (!validOperatorConfig(configuredKey, password)) {
       return problem(503, "Operator access is unavailable. You can still run bundled samples.");
     }
     key = operatorKey(request.headers.get("authorization"), configuredKey, password);
@@ -29,9 +32,13 @@ async function handle(request: Request, context: Context) {
 
   try {
     const inbound = new URL(request.url);
-    const upstream = new URL("/" + path + inbound.search, process.env.ASTTA_API_URL ?? "http://127.0.0.1:8000");
+    const upstream = new URL("/" + path + inbound.search, upstreamOrigin(process.env.ASTTA_API_URL ?? "http://127.0.0.1:8000"));
     const headers = new Headers();
     if (key) headers.set("X-API-Key", key);
+    const bypass = process.env.ASTTA_PREVIEW_API_BYPASS;
+    if (process.env.VERCEL_ENV === "preview" && bypass) {
+      headers.set("x-vercel-protection-bypass", bypass);
+    }
     let body: Uint8Array<ArrayBuffer> | undefined;
     if (request.method === "POST") {
       const media = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();

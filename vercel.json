@@ -4,7 +4,7 @@
     "api/index.py": {
       "maxDuration": 60,
       "includeFiles": "backend/{app,data}/**",
-      "excludeFiles": "backend/{.venv,tests}/**"
+      "excludeFiles": "{backend/{.venv,tests,data/evals}/**,frontend/**,docs/**}"
     }
   }
 }

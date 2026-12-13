@@ -43,3 +43,29 @@ export async function readJsonBody(request: Request) {
     reader.releaseLock();
   }
 }
+
+
+/** Trust a configured origin, never a destination selected by the request. */
+export function upstreamOrigin(value: string) {
+  const url = new URL(value);
+  const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
+  if ((url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) ||
+      url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
+    throw new Error("Invalid backend origin");
+  }
+  return url;
+}
+
+export function validOperatorConfig(key?: string, password?: string) {
+  return Boolean(key && password && password.length >= 24 && key !== password);
+}
+
+export function allowsPostOrigin(request: Request) {
+  // Browser-generated fetch metadata reflects the public origin even when
+  // Next.js normalizes the internal route URL to a different hostname.
+  const site = request.headers.get("Sec-Fetch-Site");
+  if (site === "same-origin") return true;
+  if (site === "cross-site" || site === "same-site") return false;
+  const origin = request.headers.get("Origin");
+  return origin === null || origin === new URL(request.url).origin;
+}
