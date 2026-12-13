@@ -1,4 +1,4 @@
-"""Read stored Phase 5 trace reports and step trees."""
+"""Read stored trace reports and step trees."""
 
 from typing import Annotated
 from uuid import UUID
@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import Field
 
+from app.api.problems import problem_responses
 from app.domain.enums import ReportStatus, Verdict
 from app.domain.schemas import DomainModel, TraceStep, TriageReport
 from app.observability.store import TraceStore, TraceSummary
@@ -38,7 +39,7 @@ def traces_router(store: TraceStore) -> APIRouter:
     """Expose list and detail routes for the selected trace store."""
     router = APIRouter(prefix="/api/v1/traces")
 
-    @router.get("")
+    @router.get("", responses=problem_responses(401, 422, 429, 503))
     async def list_traces(
         limit: Annotated[int, Query(ge=1, le=100)] = 20,
         offset: Annotated[int, Query(ge=0, le=2_147_483_647)] = 0,
@@ -56,7 +57,7 @@ def traces_router(store: TraceStore) -> APIRouter:
             next_offset=offset + limit if len(items) > limit else None,
         )
 
-    @router.get("/{trace_id}")
+    @router.get("/{trace_id}", responses=problem_responses(401, 404, 422, 429, 503))
     async def read_trace(trace_id: UUID) -> TraceDetail:
         try:
             record = await store.get(trace_id)

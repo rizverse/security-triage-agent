@@ -1,45 +1,62 @@
 """FastAPI entry point for the triage service."""
 
-from fastapi import FastAPI
-from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi import Depends, FastAPI
+from starlette.middleware.cors import CORSMiddleware
 
 from app.agent.orchestrator import AgentOrchestrator
+from app.api.access import Access
+from app.api.middleware import HTTPGuards
+from app.api.problems import install_problems
+from app.api.rate_limit import RateLimiter, build_rate_limiter
+from app.api.routes_health import health_router
+from app.api.routes_metrics import metrics_router
 from app.api.routes_samples import router as samples_router
 from app.api.routes_traces import traces_router
 from app.api.routes_triage import triage_router
 from app.config import Settings
+from app.llm.metrics import InMemoryMetrics, MetricsRegistry
 from app.observability.store import TraceStore
 
 
 def create_app(
-    settings: Settings | None = None, *, trace_store: TraceStore | None = None
+    settings: Settings | None = None,
+    *,
+    trace_store: TraceStore | None = None,
+    limiter: RateLimiter | None = None,
+    metrics: MetricsRegistry | None = None,
 ) -> FastAPI:
-    """Create the API using the supplied settings or the current environment."""
+    """Create an independently configured application instance."""
     config = settings if settings is not None else Settings()
-    api = FastAPI(title=config.app_name)
-    agent = AgentOrchestrator(config, store=trace_store)
+    api = FastAPI(title=config.app_name, version="1.0.0", redoc_url=None)
+    registry = metrics if metrics is not None else InMemoryMetrics()
+    limiter = limiter if limiter is not None else build_rate_limiter(config)
+    access = Access(config, limiter)
+    agent = AgentOrchestrator(config, store=trace_store, metrics=registry)
+    demo_config = config.model_copy(
+        update={
+            "llm_providers": "mock",
+            "database_url": None,
+            "embedding_provider": "fake",
+            "agent_token_budget": min(config.agent_token_budget, 4_000),
+        }
+    )
+    demo_agent = AgentOrchestrator(demo_config, metrics=registry)
 
-    @api.exception_handler(RequestValidationError)
-    async def invalid_request(_request: object, error: RequestValidationError) -> JSONResponse:
-        return JSONResponse(
-            {
-                "detail": [
-                    {"loc": list(issue["loc"]), "type": issue["type"]} for issue in error.errors()
-                ]
-            },
-            status_code=422,
-        )
-
-    @api.get("/health", include_in_schema=False)
-    @api.get("/api/v1/health")
-    async def health() -> dict[str, str]:
-        """Report that the API process is responding."""
-        return {"status": "ok"}
-
+    install_problems(api)
+    # Install CORS outside the request guard so allowed origins can read body-limit errors.
+    api.add_middleware(HTTPGuards, maximum=config.api_max_body_bytes)
+    api.add_middleware(
+        CORSMiddleware,
+        allow_origins=config.cors_origins,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type", "X-API-Key"],
+        expose_headers=["Retry-After"],
+    )
+    api.include_router(health_router(limiter))
     api.include_router(samples_router)
-    api.include_router(triage_router(agent))
-    api.include_router(traces_router(agent.store))
+    api.include_router(triage_router(agent, demo_agent, access))
+    api.include_router(traces_router(agent.store), dependencies=[Depends(access.authorize)])
+    api.include_router(metrics_router(registry), dependencies=[Depends(access.authorize)])
     return api
 
 

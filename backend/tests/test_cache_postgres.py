@@ -35,7 +35,7 @@ async def test_migration_and_cache_roundtrip_in_temporary_schema() -> None:
                 config = Config("alembic.ini")
                 config.attributes.update(connection=sync, schema=schema)
                 command.stamp(config, "0002_triage_traces")
-                command.upgrade(config, "head")
+                command.upgrade(config, "0003_caches")
                 indexes = inspect(sync).get_indexes("semantic_cache", schema=schema)
                 assert {row["name"] for row in indexes} >= {"ix_semantic_cache_embedding"}
 

@@ -2,8 +2,9 @@
 
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field, SecretStr
+from pydantic import BaseModel, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -112,3 +113,38 @@ class Settings(BaseSettings):
     cache_embedding_dimension: int = Field(
         default=1536, ge=1, le=2000, validation_alias="CACHE_EMBEDDING_DIMENSION"
     )
+
+    api_keys: SecretStr | None = Field(default=None, validation_alias="API_KEYS")
+    demo_mode: bool = Field(default=False, validation_alias="DEMO_MODE")
+    cors_origins: list[str] = Field(default_factory=list, validation_alias="CORS_ORIGINS")
+    api_rate_limit: int = Field(default=60, ge=1, validation_alias="API_RATE_LIMIT")
+    demo_rate_limit: int = Field(default=5, ge=1, validation_alias="DEMO_RATE_LIMIT")
+    api_rate_window_s: int = Field(default=60, ge=1, validation_alias="API_RATE_WINDOW_S")
+    api_max_body_bytes: int = Field(default=131072, ge=1, validation_alias="API_MAX_BODY_BYTES")
+
+    @field_validator("cors_origins")
+    @classmethod
+    def valid_cors_origins(cls, values: list[str]) -> list[str]:
+        """Allow explicit HTTP(S) origins, including localhost development ports."""
+        for item in values:
+            parsed = urlsplit(item)
+            if (
+                parsed.scheme not in {"http", "https"}
+                or not parsed.hostname
+                or parsed.username is not None
+                or parsed.password is not None
+                or parsed.path
+                or parsed.query
+                or parsed.fragment
+                or parsed.port == 0
+                or "*" in item
+                or any(char.isspace() for char in item)
+            ):
+                raise ValueError("CORS_ORIGINS must contain explicit HTTP(S) origins")
+        return values
+
+    @property
+    def api_key_values(self) -> tuple[str, ...]:
+        """Return nonblank configured keys for comparison and redaction."""
+        configured = self.api_keys.get_secret_value() if self.api_keys else ""
+        return tuple(key.strip() for key in configured.split(",") if key.strip())

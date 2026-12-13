@@ -405,3 +405,47 @@ uv run python -m scripts.bench_cache
 
 The CLI, database scripts, and pytest initialize the Windows selector loop
 through the same helper. Linux keeps its existing policy.
+
+## Phase 7 HTTP API
+
+Set `API_KEYS` to a comma-separated list of secret keys in the backend
+environment. Clients send one key in `X-API-Key` for triage, traces, and metrics.
+The samples, health, and readiness endpoints are public. Set `DEMO_MODE=true`
+to enable `POST /api/v1/demo/triage` with a JSON body such as
+`{"sample_id":"ssh-brute-force"}`. Demo requests use the offline mock, accept
+only bundled sample IDs, and have their own per-IP limit.
+
+Authenticated requests share a fixed-window quota per key. The limiter stores
+key digests and uses atomic counters in Postgres when `DATABASE_URL` is
+configured. Local development without a database uses per-process counters.
+Run migrations before serving traffic with Postgres. Readiness checks access
+to the rate-limit table. Configure `CORS_ORIGINS` as a JSON array of exact
+origins, such as `["http://localhost:3000"]`. The API accepts JSON bodies up to
+`API_MAX_BODY_BYTES` on the triage routes and returns problem details with
+`application/problem+json` on errors. A 429 includes `Retry-After`.
+
+Add `?stream=true` to either triage route for SSE. The server sends ordered
+`step` events with redacted step metadata, followed by one `report` event
+containing the JSON report or an `error` event if execution raises after
+streaming starts. Validation, auth, and rate-limit errors still return regular
+HTTP problem responses before the stream starts.
+
+```sh
+curl --no-buffer -H "X-API-Key: $ASTTA_API_KEY" -H "Content-Type: application/json" \
+  --data '{"raw_text":"test alert"}' 'http://localhost:8000/api/v1/triage?stream=true'
+```
+
+`GET /api/v1/metrics/summary` reports cache hit rate, tokens saved, average
+latency, fallback rate, and validation repair rate. Metrics reflect traffic
+handled by the current process.
+
+The OpenAPI document is served at `/openapi.json`. The checked-in copy is
+regenerated with `uv run python -m scripts.export_openapi` from `backend/`.
+Local Vercel development starts from the repository root with `vercel dev`
+and requires an authenticated Vercel CLI. The `api/index.py` entrypoint uses
+the same FastAPI app. Regenerate root runtime dependencies after backend lock
+changes with `uv export --locked --no-dev --no-hashes --no-emit-project
+--no-header --output-file ../requirements.txt` from `backend/`. The Vercel
+function config sets a 60-second invocation limit. Keep the sum of model,
+agent, and dependent service time within that limit.
+[Vercel FastAPI support](https://vercel.com/docs/frameworks/backend/fastapi)

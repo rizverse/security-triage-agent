@@ -94,7 +94,9 @@ async def test_broken_db_uses_safe_logs_and_still_returns_report() -> None:
 @pytest.mark.asyncio
 async def test_triage_and_trace_api() -> None:
     async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=create_app(_settings())), base_url="http://test"
+        transport=httpx.ASGITransport(app=create_app(_settings(api_keys="trace-test-key"))),
+        base_url="http://test",
+        headers={"X-API-Key": "trace-test-key"},
     ) as client:
         ids = []
         for sample in _SAMPLES[:2]:

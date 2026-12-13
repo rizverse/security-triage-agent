@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
@@ -61,16 +62,21 @@ class TraceRecorder:
         *,
         recorder: Recorder | None = None,
         tracer: Tracer | None = None,
+        on_step: Callable[[TraceStep], None] | None = None,
     ) -> None:
         self._recorder = recorder if recorder is not None else StepRecorder()
         self.trace_id = trace_id
+        self._on_step = on_step
         self.settings = settings
         self.metrics = metrics
         self.redactor = Redactor(
             (
-                value.get_secret_value()
-                for value in vars(settings).values()
-                if isinstance(value, SecretStr)
+                *settings.api_key_values,
+                *(
+                    value.get_secret_value()
+                    for value in vars(settings).values()
+                    if isinstance(value, SecretStr)
+                ),
             ),
             emails=settings.trace_redact_emails,
         )
@@ -129,6 +135,8 @@ class TraceRecorder:
                     )
                 except Exception:
                     emit(self.settings.log_level, "trace_export_failed", level=logging.ERROR)
+        if self._on_step is not None:
+            self._on_step(self.snapshot()[-1])
         return step_id
 
     def snapshot(self) -> list[TraceStep]:

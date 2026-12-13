@@ -191,9 +191,13 @@ async def test_no_cache_injection_expiration_and_partial() -> None:
 
 @pytest.mark.asyncio
 async def test_http_no_cache_skips_read_and_write() -> None:
-    app = create_app(_settings(), trace_store=MemoryTraceStore())
+    app = create_app(
+        _settings(api_keys=SecretStr("cache-test-key")), trace_store=MemoryTraceStore()
+    )
     async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test"
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://test",
+        headers={"X-API-Key": "cache-test-key"},
     ) as cli:
         for query, status in (("?no_cache=true", "bypass"), ("", "miss"), ("", "hit")):
             response = await cli.post(

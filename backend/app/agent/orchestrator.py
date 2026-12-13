@@ -41,6 +41,7 @@ from app.domain.schemas import (
     DomainModel,
     ReportMeta,
     ToolResult,
+    TraceStep,
     TriageReport,
 )
 from app.domain.validators import validate_report
@@ -155,6 +156,7 @@ class AgentOrchestrator:
         *,
         no_cache: bool = False,
         record_cache_step: bool = True,
+        on_step: Callable[[TraceStep], None] | None = None,
     ) -> TriageRun:
         """Try eligible models while preserving the run's evidence and budgets."""
         trace_id = uuid4()
@@ -163,6 +165,7 @@ class AgentOrchestrator:
             self._settings,
             self._metrics,
             recorder=self._recorder_factory() if self._recorder_factory else None,
+            on_step=on_step,
         )
         state = _Run(
             alert,
@@ -320,6 +323,11 @@ class AgentOrchestrator:
             )
         if tracing_is_enabled():
             export_langsmith(stored, self._settings.log_level)
+        self._metrics.record_run(
+            report.meta.duration_ms,
+            report.meta.from_fallback,
+            state.last_invalid is not None,
+        )
         tracer.finish(report.status)
         emit(
             self._settings.log_level,
@@ -374,7 +382,7 @@ class _Run:
         self.mitre_config: Settings | None = None
         self.allowed_mitre_ids = technique_ids
         self.invoke_tool = invoke_tool
-        self.secrets = tuple(
+        self.secrets = settings.api_key_values + tuple(
             field.get_secret_value()
             for field in vars(settings).values()
             if isinstance(field, SecretStr)

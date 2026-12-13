@@ -48,6 +48,10 @@ class MetricsSnapshot(DomainModel):
     tool_cache_misses: int = 0
     tokens_saved: int = 0
     usd_saved: float = 0
+    triage_runs: int = 0
+    total_latency_ms: float = 0
+    runs_with_fallback: int = 0
+    runs_with_validation_failure: int = 0
     trace_steps: dict[TraceStepType, int] = Field(default_factory=dict)
     provider_errors: dict[str, dict[str, int]] = Field(default_factory=dict)
 
@@ -71,6 +75,10 @@ class MetricsRegistry(Protocol):
         """Count savings reported by a cache hit."""
         ...
 
+    def record_run(self, latency_ms: float, fallback: bool, validation_failed: bool) -> None:
+        """Count one completed run and its observed outcomes."""
+        ...
+
     def snapshot(self) -> MetricsSnapshot:
         """Return a detached snapshot."""
         ...
@@ -85,6 +93,8 @@ class InMemoryMetrics:
         self._steps: Counter[TraceStepType] = Counter()
         self._lock = Lock()
         self._tokens_saved = 0
+        self._latency = 0.0
+        self._runs = self._fallback_runs = self._invalid_runs = 0
         self._usd_saved = 0.0
 
     def increment(self, counter: CounterName) -> None:
@@ -103,6 +113,14 @@ class InMemoryMetrics:
             self._tokens_saved += tokens
             self._usd_saved += usd
 
+    def record_run(self, latency_ms: float, fallback: bool, validation_failed: bool) -> None:
+        """Update the run aggregates using the measured report duration."""
+        with self._lock:
+            self._runs += 1
+            self._latency += latency_ms
+            self._fallback_runs += int(fallback)
+            self._invalid_runs += int(validation_failed)
+
     def snapshot(self) -> MetricsSnapshot:
         """Return an independent snapshot of the current counters."""
         with self._lock:
@@ -111,6 +129,10 @@ class InMemoryMetrics:
                     **dict(self._counts),
                     "tokens_saved": self._tokens_saved,
                     "usd_saved": self._usd_saved,
+                    "triage_runs": self._runs,
+                    "total_latency_ms": self._latency,
+                    "runs_with_fallback": self._fallback_runs,
+                    "runs_with_validation_failure": self._invalid_runs,
                     "trace_steps": dict(self._steps),
                     "provider_errors": {
                         name: dict(counts) for name, counts in self._providers.items()
