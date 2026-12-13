@@ -86,6 +86,8 @@ class TraceStepType(StrEnum):
     VALIDATION = "validation"
     CACHE = "cache"
     ROUTER = "router"
+    REPAIR = "repair"
+    SANITIZER = "sanitizer"
 
 
 class TraceStepStatus(StrEnum):

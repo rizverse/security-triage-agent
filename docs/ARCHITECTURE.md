@@ -205,8 +205,8 @@ records instruction flags and safe step metadata in memory. The tool guard
 permits only the existing triage tools and checks reputation targets against
 canonical parser output. The guard returns the original outcome for repeated
 identical calls. The report validators check that typed IOC and ATT&CK claims
-are supported by their cited successful tool results. LangSmith tracing is
-disabled for this loop.
+are supported by their cited successful tool results. Automatic capture of
+the raw LangChain inputs and outputs is disabled for this loop.
 
 Configure `LLM_PRICE_TABLE` as a JSON object keyed by `provider:model`, with
 `input` and `output` rates in USD per million tokens. Demo costs are zero.
@@ -231,7 +231,7 @@ rules, and the cited tool evidence. If validation fails, it gives the model
 the rejected output and specific field or evidence errors in a delimited data
 block. Repairs can cite only successful tool steps already gathered for the
 run. The model gets up to two repair calls, configurable from zero to two.
-Each repair is recorded as a validation step with its error feedback.
+Each repair records its feedback and outcome under the repair model call.
 
 ```mermaid
 flowchart TD
@@ -279,3 +279,73 @@ metrics in the CLI with this command from `backend/`.
 ```console
 uv run python -m scripts.run_triage --sample ssh-brute-force --json --metrics
 ```
+
+## Phase 5 tracing and storage
+
+The orchestrator assigns a UUID4 and traces sanitizer, chat, tool, validation,
+repair, and routing steps. A LangChain callback captures message and tool
+events. The recorder combines those events with the orchestrator's semantic
+status, timing, usage, price estimates, and evidence IDs. A tool step belongs
+to the planning call that requested it. Validation and repair records sit
+under the corresponding synthesis or repair LLM call. A model transition
+belongs to the last call made by its source candidate. A circuit skip can
+appear at the root when that candidate made no call during the run.
+
+```text
+s1 sanitizer sanitize_alert
+s2 llm       plan
+└─ s3 tool    parse_logs
+s4 llm       plan
+└─ s5 tool    retrieve_mitre_techniques
+s6 llm       plan
+s7 llm       synthesize
+└─ s8 validation validate (invalid_report)
+s9 llm       repair
+├─ s10 validation validate (invalid_report)
+├─ s11 repair     repair_report (invalid_report)
+└─ s12 router     fallback (repair_exhausted)
+s13 llm      synthesize
+└─ s14 validation validate (success)
+```
+
+Payloads are recursively redacted before truncation. Stored reports preserve
+their schema and use the same redaction rules. Trace JSON logs carry
+`trace_id` and `step_id` and include operation metadata only. A run summary
+records the terminal status, elapsed time, and total usage and cost. Metrics
+count persistence failures and steps by type. With `DATABASE_URL` configured,
+SQLAlchemy writes `triage_runs` and `trace_steps` in one transaction for each
+terminal run. A write error emits a correlated error and leaves the report
+available to the caller. The runtime uses asyncpg, `NullPool`, TLS settings
+translated from the URL, and disabled driver and dialect statement caches.
+Without a database URL, trace reads and writes use process memory.
+
+The Phase 5 API includes `POST /api/v1/triage`, which returns a validated
+report with `meta.trace_id`. `GET /api/v1/traces` accepts `limit`, `offset`,
+`status`, and `verdict`, and returns newest entries first. Follow
+`next_offset` until it is null. `GET /api/v1/traces/{trace_id}` returns the
+report and recursively nested steps. An unknown UUID returns 404.
+
+Export or replay from `backend/`. Replay feeds captured LangChain messages
+and tool envelopes into the orchestrator offline. It checks every report field
+except the new run's UUID and elapsed duration. The original hash preserves the
+generated alert ID for submissions without an explicit ID. Missing, truncated,
+or materially redacted replay data can prevent exact reproduction. Historical
+wall-clock interruptions and provider circuit state can also prevent an exact
+match. The replay command exits nonzero when it cannot verify the report.
+
+```console
+uv run python -m scripts.replay_trace TRACE_UUID --export > trace.json
+uv run python -m scripts.replay_trace --file trace.json
+```
+
+OpenTelemetry is opt-in with `uv sync --extra otel` and
+`TRACE_OTEL_ENABLED=true`. It emits one span per step with the logical parent,
+timing, and triage IDs. Configure the collector and service name with the
+standard `OTEL_*` environment variables.
+[OpenTelemetry OTLP settings](https://opentelemetry.io/docs/languages/sdk-configuration/otlp-exporter/)
+
+For optional LangSmith run summaries, set `LANGSMITH_TRACING=true`,
+`LANGSMITH_API_KEY`, and the optional project, endpoint, and workspace
+variables in the process environment. The export contains the run status
+and aggregate metadata. The local database holds the redacted step payloads.
+[LangSmith tracing configuration](https://reference.langchain.com/python/langsmith)

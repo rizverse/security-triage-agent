@@ -17,7 +17,7 @@ jobs:
         with:
           version: '0.13.9'
           python-version: '3.12'
-      - run: uv sync --locked
+      - run: uv sync --locked --extra otel
       - run: uv run --locked ruff check .
       - run: uv run --locked ruff format --check .
       - run: uv run --locked mypy app
@@ -75,4 +75,4 @@ jobs:
           echo "DATABASE_URL=postgresql://astta@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/astta" >> "$GITHUB_ENV"
       - run: uv run --locked alembic upgrade head
       - run: uv run --locked python -m scripts.seed_mitre --offline
-      - run: uv run --locked pytest tests/test_mitre_pgvector.py tests/test_postgres.py
+      - run: uv run --locked pytest tests/test_mitre_pgvector.py tests/test_postgres.py tests/test_trace_postgres.py

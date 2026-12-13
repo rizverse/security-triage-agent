@@ -10,16 +10,16 @@ from app.config import Settings
 
 
 def run_migrations() -> None:
-    """Apply migrations using DATABASE_URL, or render PostgreSQL SQL offline."""
+    """Apply migrations using the direct URL when configured."""
     if context.is_offline_mode():
         context.configure(dialect_name="postgresql", literal_binds=True)
         with context.begin_transaction():
             context.run_migrations()
         return
 
-    url = Settings().database_url
-    if url is None or not url.get_secret_value().strip():
-        raise RuntimeError("DATABASE_URL is required for migrations")
+    url = Settings().migration_url
+    if url is None:
+        raise RuntimeError("DATABASE_URL_DIRECT or DATABASE_URL is required for migrations")
     try:
         connection_url = make_url(url.get_secret_value()).set(drivername="postgresql+psycopg")
     except ArgumentError:

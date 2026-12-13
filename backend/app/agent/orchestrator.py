@@ -3,11 +3,12 @@
 import asyncio
 import hashlib
 import json
+import logging
 import time
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from langchain_core.exceptions import OutputParserException
 from langchain_core.language_models import LanguageModelInput
@@ -15,11 +16,12 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 from langchain_core.messages.tool import ToolCall
 from langchain_core.runnables import Runnable
 from langsmith import tracing_context
-from pydantic import Field, SecretStr, ValidationError
+from langsmith.utils import tracing_is_enabled
+from pydantic import Field, JsonValue, SecretStr, ValidationError
 
 from app.agent.evidence import SCHEMAS, Envelope, Evidence, Outcome, canonical_target
 from app.agent.prompts import PROMPT_VERSION, SanitizedAlert, sanitize_alert, system_prompt
-from app.agent.recorder import Recorder, RunTrace, Step, StepRecorder
+from app.agent.recorder import Recorder, RunTrace, Step
 from app.agent.repair import InvalidReport, RepairLoop, invalid_report, parse_report
 from app.config import Settings
 from app.domain.enums import (
@@ -42,12 +44,21 @@ from app.llm.factory import Candidate, build_candidates
 from app.llm.failures import ModelFailure, classify_failure
 from app.llm.fallback import FallbackRouter, RouterEvent, RoutingFailure
 from app.llm.metrics import MetricsRegistry, llm_metrics
+from app.observability.logging import correlate, emit
+from app.observability.store import StoredTrace, TraceStore, build_trace_store
+from app.observability.tracer import (
+    TraceCallbackHandler,
+    TraceRecorder,
+    export_langsmith,
+    model_output,
+)
 from app.tools.circuit_breaker import ProviderCircuitBreaker
 from app.tools.context import effective_tool_settings, tool_settings
 from app.tools.log_parser import parse_logs
 from app.tools.mitre import allowed_technique_ids, retrieve_mitre_techniques
 from app.tools.mitre.models import RetrievalInput
 from app.tools.reputation import lookup_ip_reputation, lookup_url_reputation
+from app.tools.reputation.models import ReputationResult
 
 _TOOLS = {
     tool.name: tool
@@ -61,6 +72,23 @@ _TOOLS = {
 _ORDER = {name: index for index, name in enumerate(_TOOLS)}
 _FINAL_REQUEST = "Produce the final structured TriageReport supported by the tool step IDs above."
 _REPUTATION_TARGETS = {"lookup_ip_reputation": "ip", "lookup_url_reputation": "url"}
+REPLAY_SETTINGS = {
+    "agent_max_steps",
+    "agent_max_tool_calls",
+    "agent_time_budget_s",
+    "agent_token_budget",
+    "llm_repair_attempts",
+    "llm_price_table",
+    "trace_redact_emails",
+}
+type ToolInvoker = Callable[[str, dict[str, Any], TraceCallbackHandler], Awaitable[str]]
+
+
+async def _invoke_tool(name: str, args: dict[str, Any], callback: TraceCallbackHandler) -> str:
+    result = await _TOOLS[name].ainvoke(args, config={"callbacks": [callback]})
+    if not isinstance(result, str):
+        raise TypeError("Expected a JSON tool result")
+    return result
 
 
 class TriageRun(DomainModel):
@@ -88,9 +116,12 @@ class AgentOrchestrator:
         settings: Settings,
         *,
         candidates: Sequence[Candidate] | None = None,
-        clock: Callable[[], float] = time.monotonic,
-        recorder_factory: Callable[[], Recorder] = StepRecorder,
+        clock: Callable[[], float] = time.perf_counter,
+        recorder_factory: Callable[[], Recorder] | None = None,
         metrics: MetricsRegistry = llm_metrics,
+        store: TraceStore | None = None,
+        invoke_tool: ToolInvoker = _invoke_tool,
+        technique_ids: set[str] | None = None,
     ) -> None:
         self._settings = settings
         self._metrics = metrics
@@ -102,35 +133,106 @@ class AgentOrchestrator:
         self._router = FallbackRouter(candidates or build_candidates(settings), breaker, metrics)
         self._clock = clock
         self._recorder_factory = recorder_factory
+        self.store = store if store is not None else build_trace_store(settings)
+        self._invoke_tool = invoke_tool
+        self._technique_ids = technique_ids
 
     async def run(self, alert: Alert) -> TriageRun:
         """Try eligible models while preserving the run's evidence and budgets."""
+        trace_id = uuid4()
+        trace_recorder = TraceRecorder(
+            trace_id,
+            self._settings,
+            self._metrics,
+            recorder=self._recorder_factory() if self._recorder_factory else None,
+        )
         state = _Run(
             alert,
             self._settings,
             self._router.first,
             self._clock,
-            self._recorder_factory(),
+            trace_recorder,
             self._metrics,
+            trace_id,
+            self._invoke_tool,
+            self._technique_ids,
         )
-        sanitized = sanitize_alert(alert.raw_text)
-        state.instruction_flags = sanitized.flags
 
         async def invoke(candidate: Candidate) -> TriageReport:
             return await state.converse(candidate, sanitized)
 
-        with tracing_context(enabled=False):
+        with correlate(trace_id):
             try:
-                report = await self._router.run(
-                    invoke, state.record_router, state.check_model_budget
-                )
+                sanitized = state.sanitize()
+                with tracing_context(enabled=False):
+                    report = await self._router.run(
+                        invoke, state.record_router, state.check_model_budget
+                    )
             except _BudgetStop as stop:
                 self._metrics.increment("partial_runs")
                 report = state.recovery_report(ReportStatus.PARTIAL, str(stop))
             except (_RunFailure, RoutingFailure) as failure:
                 self._metrics.increment("failed_runs")
                 report = state.recovery_report(ReportStatus.FAILED, str(failure))
+            except asyncio.CancelledError:
+                self._metrics.increment("partial_runs")
+                report = state.recovery_report(ReportStatus.PARTIAL, "Triage was cancelled.")
+                await self._finish(state, report, trace_recorder)
+                raise
+            except Exception:
+                self._metrics.increment("failed_runs")
+                report = state.recovery_report(ReportStatus.FAILED, "Unexpected triage error.")
+                await self._finish(state, report, trace_recorder)
+                raise
+            return await self._finish(state, report, trace_recorder)
 
+    async def _finish(
+        self, state: "_Run", report: TriageReport, tracer: TraceRecorder
+    ) -> TriageRun:
+        redactor = tracer.redactor
+        report_json = redactor.json(report.model_dump(mode="json"))
+        assert isinstance(report_json, dict) and isinstance(report_json["summary"], str)
+        report_json["summary"] = report_json["summary"][:600]
+        report = TriageReport.model_validate(report_json)
+        steps = state.recorder.snapshot()
+        stored = StoredTrace(
+            trace_id=state.trace_id,
+            created_at=state.created_at,
+            alert_hash=state.alert_hash,
+            input_redacted=redactor.json(
+                {
+                    "alert": state.alert.model_dump(mode="json"),
+                    "settings": self._settings.model_dump(mode="json", include=REPLAY_SETTINGS),
+                },
+                self._settings.trace_max_input_chars,
+            ),
+            report=report,
+            steps=steps,
+        )
+        try:
+            await self.store.save(stored)
+        except Exception as error:
+            self._metrics.increment("trace_persist_failures")
+            emit(
+                self._settings.log_level,
+                "trace_persist_failed",
+                level=logging.ERROR,
+                error_type=type(error).__name__,
+            )
+        if tracing_is_enabled():
+            export_langsmith(stored, self._settings.log_level)
+        tracer.finish(report.status)
+        emit(
+            self._settings.log_level,
+            "triage_run",
+            status=report.status,
+            verdict=report.verdict,
+            model=report.meta.model,
+            duration_ms=report.meta.duration_ms,
+            total_tokens=report.meta.total_tokens,
+            cost_usd=report.meta.cost_usd,
+            step_count=len(steps),
+        )
         invalid = state.last_invalid if report.status == ReportStatus.FAILED else None
         return TriageRun(
             report=report,
@@ -138,10 +240,12 @@ class AgentOrchestrator:
                 trace_id=state.trace_id,
                 prompt_version=PROMPT_VERSION,
                 instruction_flags=state.instruction_flags,
-                steps=state.recorder.snapshot(),
+                steps=steps,
             ),
-            validation_errors=list(invalid.errors) if invalid else [],
-            raw_last_output=invalid.raw_output if invalid else None,
+            validation_errors=[redactor.text(error) or "" for error in invalid.errors]
+            if invalid
+            else [],
+            raw_last_output=redactor.text(invalid.raw_output) if invalid else None,
         )
 
 
@@ -154,6 +258,9 @@ class _Run:
         clock: Callable[[], float],
         recorder: Recorder,
         metrics: MetricsRegistry,
+        trace_id: UUID,
+        invoke_tool: ToolInvoker,
+        technique_ids: set[str] | None,
     ) -> None:
         self.alert = alert
         self.settings = settings
@@ -164,7 +271,8 @@ class _Run:
         self.from_fallback = False
         self.last_invalid: InvalidReport | None = None
         self.mitre_config: Settings | None = None
-        self.allowed_mitre_ids: set[str] | None = None
+        self.allowed_mitre_ids = technique_ids
+        self.invoke_tool = invoke_tool
         self.secrets = tuple(
             field.get_secret_value()
             for field in vars(settings).values()
@@ -172,10 +280,12 @@ class _Run:
         )
         self.tool_config = effective_tool_settings(settings, demo=candidate.demo)
         self.started = clock()
-        self.trace_id = uuid4()
-        self.alert_id = (
-            alert.id or hashlib.sha256(alert.model_dump_json().encode("utf-8")).hexdigest()[:24]
-        )
+        self.created_at = datetime.now(UTC)
+        self.trace_id = trace_id
+        self.alert_hash = hashlib.sha256(alert.model_dump_json().encode("utf-8")).hexdigest()
+        self.alert_id = alert.id or self.alert_hash[:24]
+        self.last_llm_id: str | None = None
+        self.llm_ids: dict[str, str] = {}
         self.instruction_flags: tuple[str, ...] = ()
         self.evidence = Evidence()
         self.memo: dict[tuple[str, str], Outcome] = {}
@@ -183,6 +293,24 @@ class _Run:
         self.tool_calls = 0
         self.tokens = 0
         self.cost = 0.0
+
+    def sanitize(self) -> SanitizedAlert:
+        """Frame untrusted alert text and record the sanitizer result."""
+        started, tick = datetime.now(UTC), time.perf_counter()
+        sanitized = sanitize_alert(self.alert.raw_text)
+        self.instruction_flags = sanitized.flags
+        self.recorder.record(
+            Step(
+                TraceStepType.SANITIZER,
+                "sanitize_alert",
+                started,
+                (time.perf_counter() - tick) * 1000,
+                TraceStepStatus.SUCCESS,
+                inputs={"raw_text": self.alert.raw_text},
+                outputs={"text": sanitized.text, "instruction_flags": list(sanitized.flags)},
+            )
+        )
+        return sanitized
 
     def _remaining(self) -> float:
         return self.settings.agent_time_budget_s - (self.clock() - self.started)
@@ -217,25 +345,14 @@ class _Run:
                 },
                 fallback_reason=event.reason,
                 provider=(target or event.source).provider,
+                model=(target or event.source).label,
+                parent_id=self.llm_ids.get(event.source.label),
             )
         )
 
     def note_invalid(self, failure: InvalidReport) -> None:
-        """Retain safe feedback and record a rejected output."""
+        """Retain safe feedback for a failed run."""
         self.last_invalid = failure
-        self.recorder.record(
-            Step(
-                TraceStepType.VALIDATION,
-                "validate",
-                datetime.now(UTC),
-                0,
-                TraceStepStatus.ERROR,
-                error="invalid_report",
-                outputs={"errors": list(failure.errors)},
-                model=self.candidate.label,
-                provider=self.candidate.provider,
-            )
-        )
 
     async def _within_time[T](self, invoke: Callable[[], Awaitable[T]]) -> T:
         remaining = self._remaining()
@@ -328,6 +445,7 @@ class _Run:
                 clock=self.clock,
                 check_budget=self.check_model_budget,
                 note_invalid=self.note_invalid,
+                parent_id=lambda: self.last_llm_id,
             )
 
             async def generate(name: str, conversation: list[BaseMessage]) -> object:
@@ -371,10 +489,19 @@ class _Run:
         step_cost = 0.0
         status, error = TraceStepStatus.SUCCESS, None
         replied = False
+        callback = TraceCallbackHandler()
+        outputs: JsonValue = None
         try:
-            result = await self._within_time(lambda: runnable.ainvoke(messages))
+            result = await self._within_time(
+                lambda: runnable.ainvoke(messages, config={"callbacks": [callback]})
+            )
             replied = True
             raw = result.get("raw") if isinstance(result, dict) else result
+            if isinstance(raw, AIMessage):
+                captured = callback.outputs
+                outputs = captured if isinstance(captured, dict) else model_output(raw)
+                if isinstance(result, dict) and isinstance(result.get("parsed"), TriageReport):
+                    outputs["structured_report"] = result["parsed"].model_dump(mode="json")
             usage = raw.usage_metadata if isinstance(raw, AIMessage) else None
             if usage is None:
                 status, error = TraceStepStatus.ERROR, "usage_unavailable"
@@ -395,20 +522,25 @@ class _Run:
             if not replied:
                 status, error = TraceStepStatus.TIMEOUT, "time_budget"
             raise
+        except asyncio.CancelledError:
+            status, error = TraceStepStatus.ERROR, "cancelled"
+            raise
         except (OutputParserException, ValidationError) as exc:
+            outputs = {"message": str(exc), "raw": getattr(exc, "llm_output", None)}
             if name == "plan":
                 status, error = TraceStepStatus.ERROR, "programmer_error"
                 raise
             status, error = TraceStepStatus.ERROR, "structured_output_invalid"
             return {"raw": getattr(exc, "llm_output", None), "parsing_error": exc}
         except Exception as exc:
+            outputs = callback.outputs or {"message": str(exc)}
             failure = classify_failure(exc)
             status, error = TraceStepStatus.ERROR, failure.code
             if failure.programmer_error:
                 raise
             raise ModelFailure(failure) from None
         finally:
-            self.recorder.record(
+            self.last_llm_id = self.recorder.record(
                 Step(
                     TraceStepType.LLM,
                     name,
@@ -421,10 +553,47 @@ class _Run:
                     cost_usd=step_cost,
                     model=self.candidate.label,
                     provider=self.candidate.provider,
+                    inputs=callback.inputs,
+                    outputs=outputs if outputs is not None else callback.outputs,
+                )
+            )
+            self.llm_ids[self.candidate.label] = self.last_llm_id
+
+    async def _validate_final(self, final: object) -> TriageReport:
+        started, tick = datetime.now(UTC), self.clock()
+        status, code = TraceStepStatus.SUCCESS, None
+        outputs: JsonValue = {"valid": True}
+        try:
+            return await self._validate_report(final)
+        except InvalidReport as error:
+            status, code = TraceStepStatus.ERROR, "invalid_report"
+            outputs = {"errors": list(error.errors)}
+            raise
+        except (_BudgetStop, asyncio.CancelledError):
+            status, code = TraceStepStatus.TIMEOUT, "validation_interrupted"
+            outputs = None
+            raise
+        except Exception:
+            status, code = TraceStepStatus.ERROR, "validation_error"
+            outputs = None
+            raise
+        finally:
+            self.recorder.record(
+                Step(
+                    TraceStepType.VALIDATION,
+                    "validate",
+                    started,
+                    max(0, (self.clock() - tick) * 1000),
+                    status,
+                    error=code,
+                    outputs=outputs,
+                    parent_id=self.last_llm_id,
+                    model=self.candidate.label,
+                    provider=self.candidate.provider,
                 )
             )
 
-    async def _validate_final(self, final: object) -> TriageReport:
+    async def _validate_report(self, final: object) -> TriageReport:
         report = parse_report(final, self.secrets)
         if report.mitre and self.allowed_mitre_ids is None:
             settings = self.mitre_config or self.tool_config
@@ -508,6 +677,8 @@ class _Run:
                     0,
                     TraceStepStatus.SKIPPED,
                     error=result.error,
+                    inputs=call["args"],
+                    parent_id=self.last_llm_id,
                 )
             )
             outcome = Outcome(name, step_id, result)
@@ -525,15 +696,18 @@ class _Run:
                     0,
                     TraceStepStatus.SKIPPED,
                     error="duplicate_tool_call",
+                    inputs=args,
                     outputs={"reused_step_id": previous.step_id},
+                    parent_id=self.last_llm_id,
                 )
             )
             return previous
         if self.tool_calls >= self.settings.agent_max_tool_calls:
             raise _BudgetStop("Agent tool-call budget exhausted.")
         self.tool_calls += 1
+        callback = TraceCallbackHandler()
         try:
-            response = await self._within_time(lambda: _TOOLS[name].ainvoke(args))
+            response = await self._within_time(lambda: self.invoke_tool(name, args, callback))
             result = SCHEMAS[name].model_validate_json(response)
         except _BudgetStop:
             self.recorder.record(
@@ -544,6 +718,23 @@ class _Run:
                     max(0, (self.clock() - tick) * 1000),
                     TraceStepStatus.TIMEOUT,
                     error="time_budget",
+                    inputs=callback.inputs or args,
+                    outputs=callback.outputs,
+                    parent_id=self.last_llm_id,
+                )
+            )
+            raise
+        except asyncio.CancelledError:
+            self.recorder.record(
+                Step(
+                    TraceStepType.TOOL,
+                    name,
+                    started,
+                    max(0, (self.clock() - tick) * 1000),
+                    TraceStepStatus.ERROR,
+                    error="cancelled",
+                    inputs=callback.inputs or args,
+                    parent_id=self.last_llm_id,
                 )
             )
             raise
@@ -559,6 +750,13 @@ class _Run:
                 TraceStepStatus.SUCCESS if result.ok else TraceStepStatus.ERROR,
                 error=result.error,
                 provider=result.provider,
+                inputs=callback.inputs or args,
+                outputs=result.model_dump(mode="json"),
+                parent_id=self.last_llm_id,
+                cache=CacheStatus.HIT if result.cached else CacheStatus.BYPASS,
+                fallback_reason=result.data.fallback_reason
+                if isinstance(result.data, ReputationResult)
+                else None,
             )
         )
         outcome = Outcome(name, step_id, result, target)

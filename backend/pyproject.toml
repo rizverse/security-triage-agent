@@ -16,6 +16,14 @@ dependencies = [
     "pydantic-settings>=2,<3",
     "psycopg[binary]>=3.2,<4",
     "uvicorn>=0.34,<1",
+    "asyncpg>=0.30,<1",
+    "sqlalchemy[asyncio]>=2.0,<2.1",
+]
+
+[project.optional-dependencies]
+otel = [
+    "opentelemetry-exporter-otlp>=1.30,<2",
+    "opentelemetry-sdk>=1.30,<2",
 ]
 
 [dependency-groups]
@@ -39,6 +47,10 @@ select = ["E", "F", "I", "UP", "B"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
+
+[[tool.mypy.overrides]]
+module = ["opentelemetry", "opentelemetry.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 asyncio_default_fixture_loop_scope = "function"

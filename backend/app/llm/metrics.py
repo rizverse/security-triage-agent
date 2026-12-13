@@ -6,6 +6,7 @@ from typing import Literal, Protocol
 
 from pydantic import Field
 
+from app.domain.enums import TraceStepType
 from app.domain.schemas import DomainModel
 
 type CounterName = Literal[
@@ -16,6 +17,7 @@ type CounterName = Literal[
     "circuit_opens",
     "failed_runs",
     "partial_runs",
+    "trace_persist_failures",
 ]
 
 
@@ -29,6 +31,8 @@ class MetricsSnapshot(DomainModel):
     circuit_opens: int = 0
     failed_runs: int = 0
     partial_runs: int = 0
+    trace_persist_failures: int = 0
+    trace_steps: dict[TraceStepType, int] = Field(default_factory=dict)
     provider_errors: dict[str, dict[str, int]] = Field(default_factory=dict)
 
 
@@ -43,6 +47,10 @@ class MetricsRegistry(Protocol):
         """Count a candidate's terminal error."""
         ...
 
+    def trace_step(self, kind: TraceStepType) -> None:
+        """Count a recorded step."""
+        ...
+
     def snapshot(self) -> MetricsSnapshot:
         """Return a detached snapshot."""
         ...
@@ -54,6 +62,7 @@ class InMemoryMetrics:
     def __init__(self) -> None:
         self._counts: Counter[CounterName] = Counter()
         self._providers: dict[str, Counter[str]] = {}
+        self._steps: Counter[TraceStepType] = Counter()
         self._lock = Lock()
 
     def increment(self, counter: CounterName) -> None:
@@ -72,11 +81,17 @@ class InMemoryMetrics:
             return MetricsSnapshot.model_validate(
                 {
                     **dict(self._counts),
+                    "trace_steps": dict(self._steps),
                     "provider_errors": {
                         name: dict(counts) for name, counts in self._providers.items()
                     },
                 }
             )
+
+    def trace_step(self, kind: TraceStepType) -> None:
+        """Count a recorded step."""
+        with self._lock:
+            self._steps[kind] += 1
 
 
 llm_metrics = InMemoryMetrics()

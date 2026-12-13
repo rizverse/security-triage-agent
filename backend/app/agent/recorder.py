@@ -7,7 +7,7 @@ from uuid import UUID
 
 from pydantic import JsonValue
 
-from app.domain.enums import TraceStepStatus, TraceStepType
+from app.domain.enums import CacheStatus, TraceStepStatus, TraceStepType
 from app.domain.schemas import DomainModel, TraceStep
 
 
@@ -29,6 +29,8 @@ class Step:
     model: str | None = None
     provider: str | None = None
     fallback_reason: str | None = None
+    parent_id: str | None = None
+    cache: CacheStatus | None = None
 
 
 class Recorder(Protocol):
@@ -55,6 +57,7 @@ class StepRecorder:
         self._steps.append(
             TraceStep(
                 step_id=step_id,
+                parent_id=step.parent_id,
                 type=step.kind,
                 name=step.name,
                 started_at=step.started_at,
@@ -69,6 +72,7 @@ class StepRecorder:
                 model=step.model,
                 provider=step.provider,
                 fallback_reason=step.fallback_reason,
+                cache=step.cache,
             )
         )
         return step_id
@@ -79,7 +83,7 @@ class StepRecorder:
 
 
 class RunTrace(DomainModel):
-    """Run metadata and sanitized step records, without prompt or alert text."""
+    """Run metadata and the redacted trace in recording order."""
 
     trace_id: UUID
     prompt_version: str

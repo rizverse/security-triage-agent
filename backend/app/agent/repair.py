@@ -1,7 +1,6 @@
 """Bounded repair of invalid structured reports using the same evidence."""
 
 import json
-import re
 from collections.abc import Awaitable, Callable, Iterable
 from datetime import UTC, datetime
 
@@ -14,22 +13,9 @@ from app.domain.enums import TraceStepStatus, TraceStepType
 from app.domain.schemas import TriageReport
 from app.llm.failures import Failure, FailureKind, ModelFailure
 from app.llm.metrics import MetricsRegistry
+from app.observability.redaction import Redactor
 
 RAW_OUTPUT_LIMIT = 4096
-_REDACTED = "[REDACTED]"
-_AUTH = re.compile(r"(?i)(\b(?:Bearer|Basic)\s+)[A-Za-z0-9._~+/\-=]+")
-_KNOWN_TOKENS = re.compile(
-    r"\b(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|AIza|AKIA)[A-Za-z0-9_-]{12,}"
-)
-_DSN = re.compile(r"(?i)([a-z][a-z0-9+.-]*://[^/@\s:]+:)[^/@\s]+(@)")
-_PEM = re.compile(
-    r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S
-)
-_CREDENTIAL = re.compile(
-    r"""(?ix)(\b(?:[a-z0-9]+[_-])*(?:api[_-]?key|auth[_-]?key|password|passwd|pwd|
-    secret|private[_-]?key|credentials?|authorization|(?:access|refresh|session)?[_-]?token)\b["']?\s*[:=]\s*)
-    (?:"(?:\\.|[^"\\])*(?:"|\Z)| '(?:\\.|[^'\\])*(?:'|\Z) | [^\s,;}\]]+)"""
-)
 _SCHEMA_PATHS = set(TriageReport.model_fields) | {
     "technique_id",
     "evidence_ref",
@@ -86,16 +72,7 @@ def _preview(final: object, secrets: Iterable[str]) -> str | None:
     text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
     if not text:
         return None
-    for secret in sorted({secret for secret in secrets if secret}, key=len, reverse=True):
-        text = text.replace(secret, _REDACTED)
-        escaped = json.dumps(secret, ensure_ascii=False)[1:-1]
-        if escaped != secret:
-            text = text.replace(escaped, _REDACTED)
-    text = _PEM.sub(_REDACTED, text)
-    text = _AUTH.sub(r"\1[REDACTED]", text)
-    text = _DSN.sub(r"\1[REDACTED]\2", text)
-    text = _KNOWN_TOKENS.sub(_REDACTED, text)
-    text = _CREDENTIAL.sub(r'\1"[REDACTED]"', text)
+    text = Redactor(secrets).text(text) or ""
     if len(text) > RAW_OUTPUT_LIMIT:
         text = text[: RAW_OUTPUT_LIMIT - 1] + "…"
     return text
@@ -103,7 +80,8 @@ def _preview(final: object, secrets: Iterable[str]) -> str | None:
 
 def invalid_report(final: object, errors: Iterable[str], secrets: Iterable[str]) -> InvalidReport:
     """Build a repairable failure without retaining unredacted raw output."""
-    return InvalidReport(errors, _preview(final, secrets))
+    redactor = Redactor(secrets)
+    return InvalidReport((redactor.text(error) or "" for error in errors), _preview(final, secrets))
 
 
 def _schema_errors(error: ValidationError) -> list[str]:
@@ -182,6 +160,7 @@ class RepairLoop:
         clock: Callable[[], float],
         check_budget: Callable[[], None],
         note_invalid: Callable[[InvalidReport], None],
+        parent_id: Callable[[], str | None],
     ) -> None:
         self._attempts = attempts
         self._recorder = recorder
@@ -189,6 +168,7 @@ class RepairLoop:
         self._clock = clock
         self._check_budget = check_budget
         self._note_invalid = note_invalid
+        self._parent_id = parent_id
 
     async def run(
         self,
@@ -230,8 +210,8 @@ class RepairLoop:
             finally:
                 self._recorder.record(
                     Step(
-                        TraceStepType.VALIDATION,
-                        "repair",
+                        TraceStepType.REPAIR,
+                        "repair_report",
                         started,
                         max(0, (self._clock() - tick) * 1000),
                         status,
@@ -240,6 +220,7 @@ class RepairLoop:
                         outputs={"errors": errors},
                         model=model,
                         provider=provider,
+                        parent_id=self._parent_id(),
                     )
                 )
 

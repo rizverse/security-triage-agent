@@ -1,6 +1,8 @@
 """Offline fault injection across the actual LangChain structured-output path."""
 
+import io
 import json
+import logging
 import random
 import time
 from collections.abc import Callable
@@ -25,12 +27,19 @@ from app.llm.factory import Candidate
 from app.llm.failures import FailureKind, classify_failure
 from app.llm.metrics import InMemoryMetrics
 from app.llm.mock_llm import MockLLM
+from app.observability.logging import logger
+from app.observability.store import MemoryTraceStore
+from app.observability.tracer import TraceCallbackHandler
 from app.tools.mitre.index import fixture_index
 from scripts.run_triage import print_run
 
 _SAMPLES = {item.id: item for item in list_samples()}
 _SAMPLE = _SAMPLES["ssh-brute-force"]
 _MARKER = "phase4-fixture-secret-do-not-retain"
+_TRACE_ALERT_SECRET = "ghp_" + "T" * 30
+_TRACE_TOOL_SECRET = "sk-" + "V" * 20
+_TRACE_MODEL_SECRET = "napi_" + "M" * 24
+_TRACE_DB_PASSWORD = "test-fixture-db-password"
 
 
 class FaultyLLM(MockLLM):
@@ -65,6 +74,11 @@ class FaultyLLM(MockLLM):
             raise TypeError("fixture programmer error")
         if fault == "unknown":
             raise RuntimeError("fixture unexpected provider exception")
+        if fault == "secrets":
+            raise RuntimeError(
+                f"postgresql://fixture:{_TRACE_DB_PASSWORD}@example.invalid/db "
+                "Bearer trace-fixture-credential"
+            )
         if fault.isdecimal():
             request = httpx.Request("POST", "https://provider.example.test")
             raise httpx.HTTPStatusError(
@@ -119,6 +133,8 @@ class FaultyLLM(MockLLM):
                         "evidence_ref": "s999",
                     }
                 ]
+            elif fault == "secret_output":
+                payload["summary"] = "Model saw " + _TRACE_MODEL_SECRET
         return ChatResult(generations=[ChatGeneration(message=message)])
 
 
@@ -196,7 +212,9 @@ async def test_exhaustion_falls_back_using_the_same_tool_results() -> None:
     primary = FaultyLLM(faults=["missing"] * 3)
     secondary = FaultyLLM()
     run = await _agent(
-        [_candidate("primary", primary), _candidate("secondary", secondary)], metrics
+        [_candidate("primary", primary), _candidate("secondary", secondary)],
+        metrics,
+        clock=time.perf_counter,
     ).run(_SAMPLE)
     assert run.report.status == "complete" and run.report.meta.from_fallback
     assert run.report.meta.model == "secondary:test"
@@ -207,6 +225,12 @@ async def test_exhaustion_falls_back_using_the_same_tool_results() -> None:
     ]
     assert route.inputs == {"from_model": "primary:test", "to_model": "secondary:test"}
     assert route.fallback_reason == "repair_exhausted"
+    steps = {step.step_id: step for step in run.trace.steps}
+    repairs = [step for step in steps.values() if step.type == "repair"]
+    assert len(repairs) == 2
+    assert steps[route.parent_id].name == "repair"
+    assert all(steps[step.parent_id].name == "repair" for step in repairs)
+    assert all(step.duration_ms > 0 for step in repairs)
     counts = metrics.snapshot()
     assert (counts.validation_failures, counts.repairs_attempted, counts.repairs_succeeded) == (
         3,
@@ -434,3 +458,69 @@ def test_failure_preview_redacts_configured_values_and_unclosed_credentials() ->
     assert configured not in failure.raw_output
     assert "unfinished secret phrase" not in failure.raw_output
     assert failure.raw_output.count("[REDACTED]") == 2
+
+
+@pytest.mark.asyncio
+async def test_stored_trace_and_structured_logs_redact_nested_secrets() -> None:
+    store = MemoryTraceStore()
+    config = Settings(database_url=None, llm_providers="mock")
+    agents = [
+        _candidate("primary", FaultyLLM(faults=["secrets"])),
+        _candidate("mock", FaultyLLM(faults=["secret_output"])),
+    ]
+
+    async def tool(name: str, args: dict[str, Any], callback: TraceCallbackHandler) -> str:
+        return json.dumps(
+            {
+                "ok": False,
+                "error": f"provider_access_denied: {_TRACE_TOOL_SECRET}",
+                "data": None,
+            }
+        )
+
+    text = io.StringIO()
+    handler = logging.StreamHandler(text)
+    logger.addHandler(handler)
+    try:
+        alert = _SAMPLE.model_copy(update={"raw_text": f"Untrusted log {_TRACE_ALERT_SECRET}"})
+        run = await AgentOrchestrator(
+            config,
+            candidates=agents,
+            store=store,
+            invoke_tool=tool,
+        ).run(alert)
+    finally:
+        logger.removeHandler(handler)
+
+    stored = await store.get(run.trace.trace_id)
+    assert stored is not None and stored.report.status == "complete"
+    snapshot = stored.model_dump_json() + text.getvalue()
+    assert "postgresql://***" in snapshot and "[REDACTED]" in snapshot
+    for secret in (
+        _TRACE_ALERT_SECRET,
+        _TRACE_TOOL_SECRET,
+        _TRACE_MODEL_SECRET,
+        _TRACE_DB_PASSWORD,
+        "trace-fixture-credential",
+    ):
+        assert secret not in snapshot
+
+
+@pytest.mark.asyncio
+async def test_failed_and_partial_runs_are_stored() -> None:
+    store = MemoryTraceStore()
+    for expected in ("failed", "partial"):
+        settings = Settings(
+            database_url=None,
+            llm_providers="mock",
+            agent_max_steps=1 if expected == "partial" else 8,
+        )
+        run = await AgentOrchestrator(
+            settings,
+            candidates=[_candidate("mock", FaultyLLM(faults=["400"]))],
+            store=store,
+        ).run(_SAMPLE)
+        saved = await store.get(run.trace.trace_id)
+        assert saved is not None
+        assert saved.report.status == expected
+        assert saved.steps == run.trace.steps

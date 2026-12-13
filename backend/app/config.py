@@ -19,7 +19,10 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(
         env_prefix="ASTTA_",
-        env_file=Path(__file__).resolve().parents[2] / ".env",
+        env_file=(
+            Path(__file__).resolve().parents[2] / ".env",
+            Path(__file__).resolve().parents[1] / ".env",
+        ),
         env_file_encoding="utf-8",
         extra="ignore",
         validate_by_name=True,
@@ -27,6 +30,29 @@ class Settings(BaseSettings):
 
     app_name: str = "Autonomous Security & Threat Triage Agent"
     database_url: SecretStr | None = Field(default=None, validation_alias="DATABASE_URL")
+    database_url_direct: SecretStr | None = Field(
+        default=None, validation_alias="DATABASE_URL_DIRECT"
+    )
+    trace_max_input_chars: int = Field(
+        default=32_768, ge=32, validation_alias="TRACE_MAX_INPUT_CHARS"
+    )
+    trace_max_output_chars: int = Field(
+        default=65_536, ge=32, validation_alias="TRACE_MAX_OUTPUT_CHARS"
+    )
+    trace_redact_emails: bool = Field(default=False, validation_alias="TRACE_REDACT_EMAILS")
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = Field(
+        default="INFO", validation_alias="LOG_LEVEL"
+    )
+    otel_enabled: bool = Field(default=False, validation_alias="TRACE_OTEL_ENABLED")
+
+    @property
+    def migration_url(self) -> SecretStr | None:
+        """Prefer the direct connection for database maintenance."""
+        for url in (self.database_url_direct, self.database_url):
+            if url is not None and url.get_secret_value().strip():
+                return url
+        return None
+
     abuseipdb_api_key: SecretStr | None = Field(default=None, validation_alias="ABUSEIPDB_API_KEY")
     virustotal_api_key: SecretStr | None = Field(
         default=None, validation_alias="VIRUSTOTAL_API_KEY"
