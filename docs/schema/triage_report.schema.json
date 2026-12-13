@@ -1,0 +1,327 @@
+{
+  "$defs": {
+    "CacheStatus": {
+      "description": "Whether a result came from a cache.",
+      "enum": [
+        "hit",
+        "miss",
+        "bypass"
+      ],
+      "title": "CacheStatus",
+      "type": "string"
+    },
+    "IOC": {
+      "additionalProperties": false,
+      "description": "Indicator cited from a trace step.",
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/IOCType"
+        },
+        "value": {
+          "title": "Value",
+          "type": "string"
+        },
+        "reputation": {
+          "$ref": "#/$defs/Reputation"
+        },
+        "evidence_ref": {
+          "minLength": 1,
+          "title": "Evidence Ref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "value",
+        "reputation",
+        "evidence_ref"
+      ],
+      "title": "IOC",
+      "type": "object"
+    },
+    "IOCType": {
+      "description": "Indicator types supported by the report schema.",
+      "enum": [
+        "ip",
+        "domain",
+        "url",
+        "hash",
+        "user",
+        "process"
+      ],
+      "title": "IOCType",
+      "type": "string"
+    },
+    "MitreMapping": {
+      "additionalProperties": false,
+      "description": "ATT&CK technique and the evidence for its mapping.",
+      "properties": {
+        "technique_id": {
+          "pattern": "^T[0-9]{4}(\\.[0-9]{3})?$",
+          "title": "Technique Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "tactic": {
+          "title": "Tactic",
+          "type": "string"
+        },
+        "rationale": {
+          "title": "Rationale",
+          "type": "string"
+        },
+        "evidence_ref": {
+          "minLength": 1,
+          "title": "Evidence Ref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "technique_id",
+        "name",
+        "tactic",
+        "rationale",
+        "evidence_ref"
+      ],
+      "title": "MitreMapping",
+      "type": "object"
+    },
+    "RecommendedAction": {
+      "additionalProperties": false,
+      "description": "Advisory action with a positive priority.",
+      "properties": {
+        "priority": {
+          "minimum": 1,
+          "title": "Priority",
+          "type": "integer"
+        },
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "rationale": {
+          "title": "Rationale",
+          "type": "string"
+        }
+      },
+      "required": [
+        "priority",
+        "action",
+        "rationale"
+      ],
+      "title": "RecommendedAction",
+      "type": "object"
+    },
+    "ReportMeta": {
+      "additionalProperties": false,
+      "description": "Run metadata included with a report.",
+      "properties": {
+        "trace_id": {
+          "format": "uuid",
+          "title": "Trace Id",
+          "type": "string"
+        },
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "cache": {
+          "$ref": "#/$defs/CacheStatus"
+        },
+        "total_tokens": {
+          "minimum": 0,
+          "title": "Total Tokens",
+          "type": "integer"
+        },
+        "cost_usd": {
+          "minimum": 0,
+          "title": "Cost Usd",
+          "type": "number"
+        },
+        "duration_ms": {
+          "minimum": 0,
+          "title": "Duration Ms",
+          "type": "number"
+        }
+      },
+      "required": [
+        "trace_id",
+        "model",
+        "cache",
+        "total_tokens",
+        "cost_usd",
+        "duration_ms"
+      ],
+      "title": "ReportMeta",
+      "type": "object"
+    },
+    "ReportStatus": {
+      "description": "How much of a triage run completed.",
+      "enum": [
+        "complete",
+        "partial",
+        "failed"
+      ],
+      "title": "ReportStatus",
+      "type": "string"
+    },
+    "Reputation": {
+      "description": "Assessment of an indicator.",
+      "enum": [
+        "malicious",
+        "suspicious",
+        "clean",
+        "unknown"
+      ],
+      "title": "Reputation",
+      "type": "string"
+    },
+    "Severity": {
+      "description": "Impact level in a triage report.",
+      "enum": [
+        "critical",
+        "high",
+        "medium",
+        "low",
+        "info"
+      ],
+      "title": "Severity",
+      "type": "string"
+    },
+    "TimelineEvent": {
+      "additionalProperties": false,
+      "description": "Event with a timestamp when one can be established.",
+      "properties": {
+        "ts": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ts"
+        },
+        "event": {
+          "title": "Event",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ts",
+        "event"
+      ],
+      "title": "TimelineEvent",
+      "type": "object"
+    },
+    "Verdict": {
+      "description": "Assessment of the alert content.",
+      "enum": [
+        "malicious",
+        "suspicious",
+        "benign",
+        "inconclusive"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Version 1.0 of the structured triage result.",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "alert_id": {
+      "title": "Alert Id",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/ReportStatus"
+    },
+    "verdict": {
+      "$ref": "#/$defs/Verdict"
+    },
+    "severity": {
+      "$ref": "#/$defs/Severity"
+    },
+    "confidence": {
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Confidence",
+      "type": "number"
+    },
+    "summary": {
+      "maxLength": 600,
+      "title": "Summary",
+      "type": "string"
+    },
+    "root_cause_hypothesis": {
+      "title": "Root Cause Hypothesis",
+      "type": "string"
+    },
+    "iocs": {
+      "items": {
+        "$ref": "#/$defs/IOC"
+      },
+      "title": "Iocs",
+      "type": "array"
+    },
+    "mitre": {
+      "items": {
+        "$ref": "#/$defs/MitreMapping"
+      },
+      "title": "Mitre",
+      "type": "array"
+    },
+    "timeline": {
+      "items": {
+        "$ref": "#/$defs/TimelineEvent"
+      },
+      "title": "Timeline",
+      "type": "array"
+    },
+    "recommended_actions": {
+      "items": {
+        "$ref": "#/$defs/RecommendedAction"
+      },
+      "title": "Recommended Actions",
+      "type": "array"
+    },
+    "limitations": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Limitations",
+      "type": "array"
+    },
+    "meta": {
+      "$ref": "#/$defs/ReportMeta"
+    }
+  },
+  "required": [
+    "schema_version",
+    "alert_id",
+    "status",
+    "verdict",
+    "severity",
+    "confidence",
+    "summary",
+    "root_cause_hypothesis",
+    "iocs",
+    "mitre",
+    "timeline",
+    "recommended_actions",
+    "limitations",
+    "meta"
+  ],
+  "title": "TriageReport",
+  "type": "object"
+}

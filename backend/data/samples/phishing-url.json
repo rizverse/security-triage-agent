@@ -1,0 +1,6 @@
+{
+  "id": "phishing-url",
+  "source": "siem",
+  "format_hint": "json",
+  "raw_text": "{\"timestamp\":\"2026-12-13T06:45:00Z\",\"host\":\"web-proxy-01\",\"event_type\":\"url_click\",\"username\":\"lab-user\",\"url\":\"hxxps://login-review[.]example[.]test/confirm\",\"message\":\"User opened a URL from a reported phishing email\"}"
+}

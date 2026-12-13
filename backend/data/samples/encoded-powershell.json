@@ -1,0 +1,6 @@
+{
+  "id": "encoded-powershell",
+  "source": "edr",
+  "format_hint": "windows_event",
+  "raw_text": "{\"EventID\":4688,\"TimeCreated\":\"2026-12-13T06:44:00Z\",\"Computer\":\"workstation-07\",\"SubjectUserName\":\"lab-user\",\"NewProcessName\":\"C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\",\"CommandLine\":\"powershell.exe -NoProfile -EncodedCommand [REDACTED]\",\"Message\":\"PowerShell observed with an encoded command\"}"
+}

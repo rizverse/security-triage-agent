@@ -5,3 +5,6 @@
 !backend/uv.lock
 !backend/app/
 !backend/app/**/*.py
+!backend/data/
+!backend/data/samples/
+!backend/data/samples/*.json

@@ -2,6 +2,7 @@
 
 from fastapi import FastAPI
 
+from app.api.routes_samples import router as samples_router
 from app.config import Settings
 
 
@@ -16,6 +17,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """Report that the API process is responding."""
         return {"status": "ok"}
 
+    api.include_router(samples_router)
     return api
 
 

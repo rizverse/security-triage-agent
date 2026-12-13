@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,3 +17,4 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "Autonomous Security & Threat Triage Agent"
+    database_url: SecretStr | None = Field(default=None, validation_alias="DATABASE_URL")

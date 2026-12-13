@@ -1,4 +1,4 @@
-name: Phase 0 checks
+name: Backend checks
 
 on: [push, pull_request]
 
@@ -19,6 +19,7 @@ jobs:
           python-version: '3.12'
       - run: uv sync --locked
       - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
       - run: uv run --locked mypy app
       - run: uv run --locked pytest
 
@@ -29,6 +30,10 @@ jobs:
       - run: docker compose up --build --wait --wait-timeout 90
       - name: Verify HTTP health response
         run: test "$(curl --fail --silent --show-error http://127.0.0.1:8000/api/v1/health)" = '{"status":"ok"}'
+      - name: Verify bundled samples
+        run: |
+          curl --fail --silent --show-error http://127.0.0.1:8000/api/v1/samples |
+            python3 -c 'import json, sys; assert len(json.load(sys.stdin)) == 7'
       - name: Verify Postgres initialized pgvector
         run: |
           docker compose exec -T db sh -ec 'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < scripts/check-pgvector.sql

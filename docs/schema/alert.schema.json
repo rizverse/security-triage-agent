@@ -1,0 +1,85 @@
+{
+  "$defs": {
+    "AlertSource": {
+      "description": "Where an alert originated.",
+      "enum": [
+        "siem",
+        "ids",
+        "edr",
+        "manual"
+      ],
+      "title": "AlertSource",
+      "type": "string"
+    },
+    "LogFormat": {
+      "description": "Supported log formats and automatic format selection.",
+      "enum": [
+        "auto",
+        "syslog",
+        "apache/nginx",
+        "windows_event",
+        "json",
+        "cef"
+      ],
+      "title": "LogFormat",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Raw alert submitted for triage.",
+  "properties": {
+    "id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Id"
+    },
+    "source": {
+      "$ref": "#/$defs/AlertSource"
+    },
+    "timestamp": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Timestamp"
+    },
+    "raw_text": {
+      "description": "Non-blank UTF-8 alert text, up to 20,480 bytes.",
+      "maxLength": 20480,
+      "minLength": 1,
+      "title": "Raw Text",
+      "type": "string",
+      "x-maxUtf8Bytes": 20480
+    },
+    "format_hint": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LogFormat"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "source",
+    "raw_text"
+  ],
+  "title": "Alert",
+  "type": "object"
+}

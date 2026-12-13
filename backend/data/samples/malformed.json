@@ -1,0 +1,6 @@
+{
+  "id": "malformed",
+  "source": "manual",
+  "format_hint": "auto",
+  "raw_text": "{unclosed JSON\n\u0000��� ???\nCEF:0|missing header"
+}

@@ -1,0 +1,6 @@
+{
+  "id": "internal-scanner",
+  "source": "ids",
+  "format_hint": "json",
+  "raw_text": "{\"timestamp\":\"2026-12-13T06:46:00Z\",\"host\":\"internal-sensor\",\"event_type\":\"authorized_scan\",\"src_ip\":\"10.20.0.9\",\"dst_ip\":\"10.20.0.30\",\"dst_port\":443,\"message\":\"Scheduled internal scanner matched the approved maintenance window\"}"
+}

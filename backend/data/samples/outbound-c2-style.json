@@ -1,0 +1,6 @@
+{
+  "id": "outbound-c2-style",
+  "source": "ids",
+  "format_hint": "cef",
+  "raw_text": "CEF:0|Example|Network Sensor|1.0|105|Simulated periodic outbound connection|7|src=10.20.0.15 dst=198.51.100.23 spt=51510 dpt=8443 msg=Simulated beacon-like periodic outbound traffic to a documentation address"
+}
