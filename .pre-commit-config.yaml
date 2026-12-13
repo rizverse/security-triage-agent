@@ -1,0 +1,15 @@
+repos:
+  - repo: local
+    hooks:
+      - id: ruff
+        name: Ruff
+        entry: uv --directory backend run --locked ruff check .
+        language: system
+        files: ^backend/(.*\.py|pyproject\.toml|uv\.lock)$
+        pass_filenames: false
+      - id: mypy
+        name: mypy
+        entry: uv --directory backend run --locked mypy app
+        language: system
+        files: ^backend/(.*\.py|pyproject\.toml|uv\.lock)$
+        pass_filenames: false

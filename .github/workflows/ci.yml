@@ -1,0 +1,38 @@
+name: Phase 0 checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: '0.13.9'
+          python-version: '3.12'
+      - run: uv sync --locked
+      - run: uv run --locked ruff check .
+      - run: uv run --locked mypy app
+      - run: uv run --locked pytest
+
+  compose-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker compose up --build --wait --wait-timeout 90
+      - name: Verify HTTP health response
+        run: test "$(curl --fail --silent --show-error http://127.0.0.1:8000/api/v1/health)" = '{"status":"ok"}'
+      - name: Verify Postgres initialized pgvector
+        run: |
+          docker compose exec -T db sh -ec 'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < scripts/check-pgvector.sql
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down --volumes

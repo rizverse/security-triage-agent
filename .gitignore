@@ -1,0 +1,21 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.py[cod]
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+.next/
+.vercel/
+*.log
+
+# Local data and Docker bind mounts
+/.local/
+/data/
+/local-data/
+/pgdata/
+/postgres-data/
+/volumes/

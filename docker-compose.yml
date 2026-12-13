@@ -1,0 +1,29 @@
+services:
+  app:
+    build: .
+    environment:
+      ASTTA_APP_NAME: ${ASTTA_APP_NAME:-Autonomous Security & Threat Triage Agent}
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/v1/health', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  db:
+    image: pgvector/pgvector:pg17-bookworm
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-astta}
+      POSTGRES_USER: ${POSTGRES_USER:-astta}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-astta-local}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init/01-pgvector.sql:/docker-entrypoint-initdb.d/01-pgvector.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
