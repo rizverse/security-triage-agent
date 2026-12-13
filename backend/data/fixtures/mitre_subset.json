@@ -1,0 +1,646 @@
+[
+  {
+    "technique_id": "T1110",
+    "name": "Brute Force",
+    "tactics": [
+      "credential-access"
+    ],
+    "description": "Repeated failed SSH logins and multiple failed password attempts against accounts. Authentication failures may indicate password guessing.",
+    "platforms": [
+      "Containers",
+      "ESXi",
+      "IaaS",
+      "Identity Provider",
+      "Linux",
+      "Network Devices",
+      "Office Suite",
+      "SaaS",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1110.001",
+    "name": "Password Guessing",
+    "tactics": [
+      "credential-access"
+    ],
+    "description": "Repeated password attempts against an account or remote authentication service.",
+    "platforms": [
+      "Containers",
+      "ESXi",
+      "IaaS",
+      "Identity Provider",
+      "Linux",
+      "Network Devices",
+      "Office Suite",
+      "SaaS",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1110.003",
+    "name": "Password Spraying",
+    "tactics": [
+      "credential-access"
+    ],
+    "description": "A small number of passwords tried across many different accounts.",
+    "platforms": [
+      "Containers",
+      "ESXi",
+      "IaaS",
+      "Identity Provider",
+      "Linux",
+      "Network Devices",
+      "Office Suite",
+      "SaaS",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1059",
+    "name": "Command and Scripting Interpreter",
+    "tactics": [
+      "execution"
+    ],
+    "description": "Execution through an operating system command or scripting interpreter.",
+    "platforms": [
+      "ESXi",
+      "IaaS",
+      "Identity Provider",
+      "Linux",
+      "Network Devices",
+      "Office Suite",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1059.001",
+    "name": "PowerShell",
+    "tactics": [
+      "execution"
+    ],
+    "description": "PowerShell encoded command or PowerShell script execution observed in a Windows process or script block log.",
+    "platforms": [
+      "Windows"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1059.003",
+    "name": "Windows Command Shell",
+    "tactics": [
+      "execution"
+    ],
+    "description": "Command shell execution recorded on a Windows host.",
+    "platforms": [
+      "Windows"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1059.004",
+    "name": "Unix Shell",
+    "tactics": [
+      "execution"
+    ],
+    "description": "Shell process and command activity observed on a Unix host.",
+    "platforms": [
+      "ESXi",
+      "Linux",
+      "Network Devices",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1566",
+    "name": "Phishing",
+    "tactics": [
+      "initial-access"
+    ],
+    "description": "A deceptive message aimed at persuading a recipient to open a link or attachment.",
+    "platforms": [
+      "Identity Provider",
+      "Linux",
+      "Office Suite",
+      "SaaS",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1566.001",
+    "name": "Spearphishing Attachment",
+    "tactics": [
+      "initial-access"
+    ],
+    "description": "A targeted phishing email containing a suspicious attachment.",
+    "platforms": [
+      "Linux",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1566.002",
+    "name": "Spearphishing Link",
+    "tactics": [
+      "initial-access"
+    ],
+    "description": "A targeted phishing email linking to a suspicious destination.",
+    "platforms": [
+      "Identity Provider",
+      "Linux",
+      "Office Suite",
+      "SaaS",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1071",
+    "name": "Application Layer Protocol",
+    "tactics": [
+      "command-and-control"
+    ],
+    "description": "Network traffic over application-layer protocols associated with command and control.",
+    "platforms": [
+      "ESXi",
+      "Linux",
+      "Network Devices",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1071.001",
+    "name": "Web Protocols",
+    "tactics": [
+      "command-and-control"
+    ],
+    "description": "Unusual HTTP or HTTPS traffic or repeated connections to an external server.",
+    "platforms": [
+      "ESXi",
+      "Linux",
+      "Network Devices",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1071.004",
+    "name": "DNS",
+    "tactics": [
+      "command-and-control"
+    ],
+    "description": "Unexpected DNS traffic patterns associated with command and control.",
+    "platforms": [
+      "ESXi",
+      "Linux",
+      "Network Devices",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1078",
+    "name": "Valid Accounts",
+    "tactics": [
+      "defense-evasion",
+      "initial-access",
+      "persistence",
+      "privilege-escalation"
+    ],
+    "description": "Use of existing account credentials shown in unexpected valid login activity.",
+    "platforms": [
+      "Containers",
+      "ESXi",
+      "IaaS",
+      "Identity Provider",
+      "Linux",
+      "Network Devices",
+      "Office Suite",
+      "SaaS",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1078.002",
+    "name": "Domain Accounts",
+    "tactics": [
+      "defense-evasion",
+      "initial-access",
+      "persistence",
+      "privilege-escalation"
+    ],
+    "description": "Unexpected use of a legitimate enterprise domain account.",
+    "platforms": [
+      "ESXi",
+      "Linux",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1021",
+    "name": "Remote Services",
+    "tactics": [
+      "lateral-movement"
+    ],
+    "description": "Use of remote services to access another host in an environment.",
+    "platforms": [
+      "ESXi",
+      "IaaS",
+      "Linux",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1021.001",
+    "name": "Remote Desktop Protocol",
+    "tactics": [
+      "lateral-movement"
+    ],
+    "description": "Remote Desktop activity in Windows logs or unusual remote interactive logins.",
+    "platforms": [
+      "Windows"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1021.004",
+    "name": "SSH",
+    "tactics": [
+      "lateral-movement"
+    ],
+    "description": "Remote system access using SSH sessions.",
+    "platforms": [
+      "ESXi",
+      "Linux",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1486",
+    "name": "Data Encrypted for Impact",
+    "tactics": [
+      "impact"
+    ],
+    "description": "File encryption or mass file changes that reduce availability of data.",
+    "platforms": [
+      "ESXi",
+      "IaaS",
+      "Linux",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1490",
+    "name": "Inhibit System Recovery",
+    "tactics": [
+      "impact"
+    ],
+    "description": "Changes to recovery features or backups that impede system restoration.",
+    "platforms": [
+      "Containers",
+      "ESXi",
+      "IaaS",
+      "Linux",
+      "Network Devices",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1053",
+    "name": "Scheduled Task/Job",
+    "tactics": [
+      "execution",
+      "persistence",
+      "privilege-escalation"
+    ],
+    "description": "Unexpected creation or execution of a scheduled task or job.",
+    "platforms": [
+      "Containers",
+      "ESXi",
+      "Linux",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1053.005",
+    "name": "Scheduled Task",
+    "tactics": [
+      "execution",
+      "persistence",
+      "privilege-escalation"
+    ],
+    "description": "Windows task scheduler logs show a newly registered or modified task.",
+    "platforms": [
+      "Windows"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1547",
+    "name": "Boot or Logon Autostart Execution",
+    "tactics": [
+      "persistence",
+      "privilege-escalation"
+    ],
+    "description": "Configuration changes cause a program to run at startup or logon.",
+    "platforms": [
+      "Linux",
+      "Network Devices",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1547.001",
+    "name": "Registry Run Keys / Startup Folder",
+    "tactics": [
+      "persistence",
+      "privilege-escalation"
+    ],
+    "description": "Changes to Windows startup folders or registry autostart entries.",
+    "platforms": [
+      "Windows"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1543",
+    "name": "Create or Modify System Process",
+    "tactics": [
+      "persistence",
+      "privilege-escalation"
+    ],
+    "description": "A system-managed process is added or modified for later execution.",
+    "platforms": [
+      "Containers",
+      "Linux",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1543.003",
+    "name": "Windows Service",
+    "tactics": [
+      "persistence",
+      "privilege-escalation"
+    ],
+    "description": "Creation or modification of a Windows service.",
+    "platforms": [
+      "Windows"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1055",
+    "name": "Process Injection",
+    "tactics": [
+      "defense-evasion",
+      "privilege-escalation"
+    ],
+    "description": "Unexpected cross-process memory activity or execution within another process.",
+    "platforms": [
+      "Linux",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1003",
+    "name": "OS Credential Dumping",
+    "tactics": [
+      "credential-access"
+    ],
+    "description": "Suspicious access to operating system credential material.",
+    "platforms": [
+      "Linux",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1003.001",
+    "name": "LSASS Memory",
+    "tactics": [
+      "credential-access"
+    ],
+    "description": "Unexpected access to Windows LSASS process memory.",
+    "platforms": [
+      "Windows"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1087",
+    "name": "Account Discovery",
+    "tactics": [
+      "discovery"
+    ],
+    "description": "Enumeration of accounts or groups in host or identity logs.",
+    "platforms": [
+      "ESXi",
+      "IaaS",
+      "Identity Provider",
+      "Linux",
+      "Office Suite",
+      "SaaS",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1082",
+    "name": "System Information Discovery",
+    "tactics": [
+      "discovery"
+    ],
+    "description": "Collection of host naming, version, or operating system details.",
+    "platforms": [
+      "ESXi",
+      "IaaS",
+      "Linux",
+      "Network Devices",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1046",
+    "name": "Network Service Discovery",
+    "tactics": [
+      "discovery"
+    ],
+    "description": "Probing of listening services across hosts within a network.",
+    "platforms": [
+      "Containers",
+      "IaaS",
+      "Linux",
+      "Network Devices",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1018",
+    "name": "Remote System Discovery",
+    "tactics": [
+      "discovery"
+    ],
+    "description": "Enumeration of systems reachable within the environment.",
+    "platforms": [
+      "ESXi",
+      "Linux",
+      "Network Devices",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1083",
+    "name": "File and Directory Discovery",
+    "tactics": [
+      "discovery"
+    ],
+    "description": "Enumeration of local or remote filesystem entries.",
+    "platforms": [
+      "ESXi",
+      "Linux",
+      "Network Devices",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1105",
+    "name": "Ingress Tool Transfer",
+    "tactics": [
+      "command-and-control"
+    ],
+    "description": "Inward transfer of files from an external network into the environment.",
+    "platforms": [
+      "ESXi",
+      "Linux",
+      "Network Devices",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1041",
+    "name": "Exfiltration Over C2 Channel",
+    "tactics": [
+      "exfiltration"
+    ],
+    "description": "Outbound transfer of collected data through an established command and control connection.",
+    "platforms": [
+      "ESXi",
+      "Linux",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1560",
+    "name": "Archive Collected Data",
+    "tactics": [
+      "collection"
+    ],
+    "description": "Creation of an archive used to group collected files.",
+    "platforms": [
+      "Linux",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1560.001",
+    "name": "Archive via Utility",
+    "tactics": [
+      "collection"
+    ],
+    "description": "Use of an archive utility to bundle collected files.",
+    "platforms": [
+      "Linux",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1036",
+    "name": "Masquerading",
+    "tactics": [
+      "defense-evasion"
+    ],
+    "description": "Misleading use of filenames or application identity to resemble expected software.",
+    "platforms": [
+      "Containers",
+      "ESXi",
+      "Linux",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  },
+  {
+    "technique_id": "T1070",
+    "name": "Indicator Removal",
+    "tactics": [
+      "defense-evasion"
+    ],
+    "description": "Changes to local records or artifacts that reduce visibility of prior activity.",
+    "platforms": [
+      "Containers",
+      "ESXi",
+      "Linux",
+      "Network Devices",
+      "Office Suite",
+      "Windows",
+      "macOS"
+    ],
+    "attack_version": "18.1"
+  }
+]

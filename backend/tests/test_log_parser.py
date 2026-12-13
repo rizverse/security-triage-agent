@@ -238,3 +238,10 @@ def test_langchain_tool_call_returns_json_in_tool_message() -> None:
         assert envelope.ok is isinstance(args["raw_text"], str)
         if envelope.ok:
             assert message.artifact == envelope
+
+
+@pytest.mark.asyncio
+async def test_async_parser_preserves_the_phase_one_envelope() -> None:
+    raw = "Dec 13 06:43:01 bastion sshd: Failed password for alice from 192.0.2.5 port 443"
+    result = await parse_logs.ainvoke({"raw_text": raw})
+    assert ParseLogsResult.model_validate_json(result) == parse_log_text(raw)

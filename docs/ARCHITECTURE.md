@@ -79,3 +79,72 @@ latency field is zero to keep identical results byte-for-byte deterministic.
 These operations treat log content as data. They make no network calls and
 persist no results. `GET /api/v1/samples` serves the seven bundled,
 schema-validated synthetic alerts in filename order.
+
+## Phase 2 tool execution
+
+Async tools validate input and output in a shared `ToolExecutor`. Each attempt
+has a deadline that includes waiting for a concurrency slot. Retries release
+the slot before exponential backoff and jitter. Timeouts, connection failures,
+HTTP 429, and HTTP 5xx can be retried. An individual provider's breaker counts
+failed calls after retries and admits one recovery probe after cooldown.
+Caller cancellation propagates so surrounding request deadlines still work.
+The synchronous parser entry point retains its bounded local behavior and
+uses the executor's schema validation. Async parser calls use the deadline and
+concurrency limits.
+
+```mermaid
+flowchart LR
+    Request[Tool invocation] --> Input[Pydantic input validation]
+    Input --> Route{Tool selection}
+    Route -->|Log parse| Execute[ToolExecutor]
+    Route -->|Reputation| Guard[Canonicalize and check IOC]
+    Guard -->|Local result| Envelope[Validated result envelope]
+    Guard -->|Public target| Providers[Primary then secondary]
+    Providers -->|Each provider attempt| Execute
+    Route -->|ATT&CK| Execute
+    Execute --> Limits[Deadline, concurrency, retry and breaker]
+    Limits --> Operation[Parser, provider API, or ATT&CK index]
+    Operation --> Envelope
+```
+
+IP lookups try AbuseIPDB then VirusTotal. URL and domain lookups try VirusTotal
+then URLhaus. Missing keys skip the corresponding provider. The guard refangs
+and checks IOC syntax locally, then sends the IOC only to fixed API endpoints.
+VirusTotal only reads existing reports. Providers cannot redirect the client
+to another host. Non-public IPs return `internal` from the IP tool. The URL tool
+rejects internal targets, userinfo, and alternate numeric IP forms without
+resolving or fetching the target. Successful fallback results carry the prior
+failure reason. If every provider fails, the envelope contains the code
+`unavailable` and the result explains which providers failed or were skipped.
+An absent URLhaus listing is treated as unknown, since URLhaus is a blocklist.
+
+Provider endpoints and authentication follow the
+[AbuseIPDB API](https://docs.abuseipdb.com/),
+[VirusTotal API](https://docs.virustotal.com/reference/overview), and
+[URLhaus API](https://urlhaus.abuse.ch/api).
+
+### MITRE ATT&CK index
+
+Without `DATABASE_URL`, retrieval uses a read-only JSON catalog of 40 synthetic
+summaries for ATT&CK techniques and their deterministic hash embeddings.
+With `DATABASE_URL`, the index uses exact pgvector cosine search, scoped to
+`MITRE_VERSION` and the embedding model used at seed time. Hosted embeddings
+use the configured OpenAI model with 1,536 dimensions when a key is set and
+`EMBEDDING_PROVIDER` permits it. `allowed_technique_ids()` reads the same index
+used by retrieval. Versioned STIX data comes from the
+[ATT&CK Enterprise collection](https://github.com/mitre-attack/attack-stix-data/blob/master/index.md).
+
+Set `DATABASE_URL` and run the migration before seeding. Run both commands from `backend/`.
+
+```console
+uv run alembic upgrade head
+uv run python -m scripts.seed_mitre
+```
+
+Set `EMBEDDING_PROVIDER=fake` and use `uv run python -m scripts.seed_mitre --offline`
+to load the bundled subset without provider calls. That subset is pinned to
+ATT&CK 18.1. With no database configured, pass `--output catalog.json` to export
+metadata for the JSON index. Pass `--stix-file` to import a local STIX bundle.
+The pgvector pytest test uses the fixture seed and skips when `DATABASE_URL`
+is unset. CI applies the migration, seeds the fixture, and tests queries
+against a disposable PostgreSQL service.

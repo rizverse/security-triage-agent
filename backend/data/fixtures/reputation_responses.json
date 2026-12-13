@@ -1,0 +1,245 @@
+{
+  "abuseipdb": {
+    "not_found": {
+      "status": 404,
+      "json": {
+        "error": {
+          "code": "NotFoundError"
+        }
+      }
+    },
+    "rate_limited": {
+      "status": 429,
+      "json": {
+        "error": {
+          "code": "TooManyRequests"
+        }
+      }
+    },
+    "server_error": {
+      "status": 500,
+      "json": {
+        "error": {
+          "code": "ServerError"
+        }
+      }
+    },
+    "malformed": {
+      "status": 200,
+      "body": "{broken json"
+    },
+    "timeout": {
+      "exception": "read_timeout"
+    },
+    "success": {
+      "status": 200,
+      "json": {
+        "data": {
+          "ipAddress": "8.8.8.8",
+          "abuseConfidenceScore": 35,
+          "countryCode": "US",
+          "lastReportedAt": "2026-12-13T06:00:00Z",
+          "reports": [
+            {
+              "categories": [
+                18,
+                22
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "malicious": {
+      "status": 200,
+      "json": {
+        "data": {
+          "ipAddress": "8.8.8.8",
+          "abuseConfidenceScore": 90,
+          "countryCode": "US",
+          "lastReportedAt": "2026-12-13T06:00:00Z",
+          "reports": [
+            {
+              "categories": [
+                18,
+                22
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "clean": {
+      "status": 200,
+      "json": {
+        "data": {
+          "ipAddress": "8.8.8.8",
+          "abuseConfidenceScore": 0,
+          "countryCode": "US",
+          "lastReportedAt": "2026-12-13T06:00:00Z",
+          "reports": []
+        }
+      }
+    }
+  },
+  "virustotal": {
+    "not_found": {
+      "status": 404,
+      "json": {
+        "error": {
+          "code": "NotFoundError"
+        }
+      }
+    },
+    "rate_limited": {
+      "status": 429,
+      "json": {
+        "error": {
+          "code": "TooManyRequests"
+        }
+      }
+    },
+    "server_error": {
+      "status": 500,
+      "json": {
+        "error": {
+          "code": "ServerError"
+        }
+      }
+    },
+    "malformed": {
+      "status": 200,
+      "body": "{broken json"
+    },
+    "timeout": {
+      "exception": "read_timeout"
+    },
+    "success": {
+      "status": 200,
+      "json": {
+        "data": {
+          "id": "fixture-report",
+          "attributes": {
+            "last_analysis_stats": {
+              "malicious": 0,
+              "suspicious": 3,
+              "harmless": 5,
+              "undetected": 5
+            },
+            "last_analysis_date": 1797141600,
+            "categories": {
+              "example-engine": "example-category"
+            },
+            "country": "US",
+            "asn": 64500
+          }
+        }
+      }
+    },
+    "malicious": {
+      "status": 200,
+      "json": {
+        "data": {
+          "id": "fixture-report",
+          "attributes": {
+            "last_analysis_stats": {
+              "malicious": 6,
+              "suspicious": 1,
+              "harmless": 3,
+              "undetected": 5
+            },
+            "last_analysis_date": 1797141600,
+            "categories": {
+              "example-engine": "example-category"
+            },
+            "country": "US",
+            "asn": 64500
+          }
+        }
+      }
+    },
+    "clean": {
+      "status": 200,
+      "json": {
+        "data": {
+          "id": "fixture-report",
+          "attributes": {
+            "last_analysis_stats": {
+              "malicious": 0,
+              "suspicious": 0,
+              "harmless": 9,
+              "undetected": 5
+            },
+            "last_analysis_date": 1797141600,
+            "categories": {
+              "example-engine": "example-category"
+            },
+            "country": "US",
+            "asn": 64500
+          }
+        }
+      }
+    }
+  },
+  "urlhaus": {
+    "not_found": {
+      "status": 200,
+      "json": {
+        "query_status": "no_results"
+      }
+    },
+    "rate_limited": {
+      "status": 429,
+      "json": {
+        "error": {
+          "code": "TooManyRequests"
+        }
+      }
+    },
+    "server_error": {
+      "status": 500,
+      "json": {
+        "error": {
+          "code": "ServerError"
+        }
+      }
+    },
+    "malformed": {
+      "status": 200,
+      "body": "{broken json"
+    },
+    "timeout": {
+      "exception": "read_timeout"
+    },
+    "success": {
+      "status": 200,
+      "json": {
+        "query_status": "ok",
+        "id": 123,
+        "threat": "malware_download",
+        "tags": [
+          "fixture"
+        ],
+        "date_added": "2026-12-13 06:00:00 UTC"
+      }
+    },
+    "malicious": {
+      "status": 200,
+      "json": {
+        "query_status": "ok",
+        "id": 234,
+        "threat": "malware_download",
+        "tags": [
+          "malware"
+        ],
+        "date_added": "2026-12-13 06:00:00 UTC"
+      }
+    },
+    "clean": {
+      "status": 200,
+      "json": {
+        "query_status": "no_results"
+      }
+    }
+  }
+}
