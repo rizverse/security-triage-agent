@@ -18,6 +18,11 @@ _SSE_RESPONSE = {
     "content": {
         "text/event-stream": {
             "schema": {"type": "string"},
+            "x-sse-events": {
+                "step": {"$ref": "#/components/schemas/StreamStep"},
+                "report": {"$ref": "#/components/schemas/TriageReport"},
+                "error": {"$ref": "#/components/schemas/Problem"},
+            },
             "example": 'event: step\ndata: {"step_id":"s1","name":"sanitize_alert"}\n\n',
         },
     },

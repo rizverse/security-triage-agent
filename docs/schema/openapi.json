@@ -190,10 +190,37 @@
             "title": "Failed Runs",
             "type": "integer"
           },
+          "latency_sample_size": {
+            "default": 0,
+            "title": "Latency Sample Size",
+            "type": "integer"
+          },
           "llm_fallbacks": {
             "default": 0,
             "title": "Llm Fallbacks",
             "type": "integer"
+          },
+          "p50_latency_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50 Latency Ms"
+          },
+          "p95_latency_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Latency Ms"
           },
           "partial_runs": {
             "default": 0,
@@ -303,6 +330,32 @@
             "title": "Fallback Rate",
             "type": "number"
           },
+          "latency_sample_size": {
+            "title": "Latency Sample Size",
+            "type": "integer"
+          },
+          "p50_latency_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50 Latency Ms"
+          },
+          "p95_latency_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Latency Ms"
+          },
           "scope": {
             "default": "process",
             "title": "Scope",
@@ -326,6 +379,9 @@
           "tokens_saved",
           "usd_saved",
           "avg_latency_ms",
+          "p50_latency_ms",
+          "p95_latency_ms",
+          "latency_sample_size",
           "fallback_rate",
           "validation_repair_rate",
           "counters"
@@ -727,6 +783,116 @@
         "title": "StepNode",
         "type": "object"
       },
+      "StreamStep": {
+        "additionalProperties": false,
+        "description": "Presentation metadata for one recorded step.",
+        "properties": {
+          "cache": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CacheStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "number"
+          },
+          "fallback_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback Reason"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TraceStepStatus"
+          },
+          "step_id": {
+            "title": "Step Id",
+            "type": "string"
+          },
+          "tokens_in": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens In"
+          },
+          "tokens_out": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens Out"
+          },
+          "type": {
+            "$ref": "#/components/schemas/TraceStepType"
+          }
+        },
+        "required": [
+          "step_id",
+          "parent_id",
+          "type",
+          "name",
+          "started_at",
+          "duration_ms",
+          "status",
+          "tokens_in",
+          "tokens_out",
+          "cost_usd",
+          "cache",
+          "fallback_reason"
+        ],
+        "title": "StreamStep",
+        "type": "object"
+      },
       "TimelineEvent": {
         "additionalProperties": false,
         "description": "Event with a timestamp when one can be established.",
@@ -1051,6 +1217,17 @@
                 "example": "event: step\ndata: {\"step_id\":\"s1\",\"name\":\"sanitize_alert\"}\n\n",
                 "schema": {
                   "type": "string"
+                },
+                "x-sse-events": {
+                  "error": {
+                    "$ref": "#/components/schemas/Problem"
+                  },
+                  "report": {
+                    "$ref": "#/components/schemas/TriageReport"
+                  },
+                  "step": {
+                    "$ref": "#/components/schemas/StreamStep"
+                  }
                 }
               }
             },
@@ -1539,6 +1716,17 @@
                 "example": "event: step\ndata: {\"step_id\":\"s1\",\"name\":\"sanitize_alert\"}\n\n",
                 "schema": {
                   "type": "string"
+                },
+                "x-sse-events": {
+                  "error": {
+                    "$ref": "#/components/schemas/Problem"
+                  },
+                  "report": {
+                    "$ref": "#/components/schemas/TriageReport"
+                  },
+                  "step": {
+                    "$ref": "#/components/schemas/StreamStep"
+                  }
                 }
               }
             },

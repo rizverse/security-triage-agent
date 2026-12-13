@@ -95,7 +95,7 @@ def problem_responses(*statuses: int) -> dict[int | str, dict[str, Any]]:
     }
 
 
-def install_problems(app: FastAPI) -> None:
+def install_problems(app: FastAPI, *extra_models: type[DomainModel]) -> None:
     """Install sanitized exception handling and schema definitions."""
 
     @app.exception_handler(RequestValidationError)
@@ -125,10 +125,12 @@ def install_problems(app: FastAPI) -> None:
 
     def openapi() -> dict[str, Any]:
         schema = generate()
-        model = Problem.model_json_schema(ref_template="#/components/schemas/{model}")
         models = schema.setdefault("components", {}).setdefault("schemas", {})
-        models.update(model.pop("$defs", {}))
-        models["Problem"] = model
+        schema_models: tuple[type[DomainModel], ...] = (Problem, *extra_models)
+        for schema_model in schema_models:
+            model = schema_model.model_json_schema(ref_template="#/components/schemas/{model}")
+            models.update(model.pop("$defs", {}))
+            models[schema_model.__name__] = model
         return schema
 
     app.openapi = openapi  # type: ignore[method-assign]

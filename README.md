@@ -34,3 +34,47 @@ uv run pytest
 
 The PostgreSQL tests opt in through the process variable `DATABASE_URL`.
 The trace storage test creates and drops a unique schema per invocation.
+
+## Dashboard and offline demo
+
+Install Node.js 22.19 or later in addition to Python and uv. In one PowerShell
+terminal, start the backend with mock tools and the demo route enabled:
+
+```powershell
+Set-Location backend
+uv sync --locked
+$env:DATABASE_URL = ''
+$env:DATABASE_URL_DIRECT = ''
+$env:LLM_PROVIDERS = 'mock'
+$env:EMBEDDING_PROVIDER = 'fake'
+$env:DEMO_MODE = 'true'
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+In a second terminal, from the repository root:
+
+```console
+cd frontend
+npm ci
+npm run dev
+```
+
+Open http://localhost:3000, select a bundled sample, and run triage. The
+report links to the trace captured in that tab. No provider or API key is
+needed for the sample workflow. Set `ASTTA_API_URL` on the Next.js server if
+the backend listens elsewhere.
+
+For custom alerts, stored traces, and metrics, configure a backend key in
+`API_KEYS` and set `DASHBOARD_API_KEY` to that key on the Next.js server.
+Set a separate strong `DASHBOARD_PASSWORD` on the Next.js server and enter
+only that password through the dashboard's Operator control. Serve the
+dashboard over HTTPS when it is accessed off loopback.
+
+To regenerate the client, export OpenAPI with
+`uv run python -m scripts.export_openapi` from `backend/`, then run
+`npm run generate:api` from `frontend/`. Commit both artifacts together.
+
+From `frontend/`, run `npm run lint`, `npm run typecheck`, `npm test`, and
+`npm run build`. Run `npx playwright install chromium` once, then
+`npm run test:e2e` for the browser flows and Lighthouse accessibility check.
+`BROWSER_EXECUTABLE` can point to an existing Chromium or Chrome executable.

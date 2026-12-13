@@ -13,6 +13,7 @@ from app.api.routes_metrics import metrics_router
 from app.api.routes_samples import router as samples_router
 from app.api.routes_traces import traces_router
 from app.api.routes_triage import triage_router
+from app.api.streaming import StreamStep
 from app.config import Settings
 from app.llm.metrics import InMemoryMetrics, MetricsRegistry
 from app.observability.store import TraceStore
@@ -42,7 +43,7 @@ def create_app(
     )
     demo_agent = AgentOrchestrator(demo_config, metrics=registry)
 
-    install_problems(api)
+    install_problems(api, StreamStep)
     # Install CORS outside the request guard so allowed origins can read body-limit errors.
     api.add_middleware(HTTPGuards, maximum=config.api_max_body_bytes)
     api.add_middleware(

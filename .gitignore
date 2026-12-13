@@ -19,3 +19,9 @@ node_modules/
 /pgdata/
 /postgres-data/
 /volumes/
+
+# Generated dashboard checks
+/frontend/next-env.d.ts
+/frontend/*.tsbuildinfo
+/frontend/playwright-report/
+/frontend/test-results/

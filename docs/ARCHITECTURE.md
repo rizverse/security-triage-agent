@@ -449,3 +449,25 @@ changes with `uv export --locked --no-dev --no-hashes --no-emit-project
 function config sets a 60-second invocation limit. Keep the sum of model,
 agent, and dependent service time within that limit.
 [Vercel FastAPI support](https://vercel.com/docs/frameworks/backend/fastapi)
+
+## Phase 8 dashboard
+
+The Next.js App Router serves the triage, traces, and metrics pages. A
+same-origin route handler relays only the explicitly supported API methods
+and paths. The generated OpenAPI client supplies request and response types.
+POST triage consumes SSE with a streaming fetch reader so steps remain visible
+if the connection closes before a report arrives.
+
+The relay uses public sample endpoints for demo users. The UI keeps up to
+20 demo reports and their safe streamed step metadata in the current tab's
+memory. Opening a demo trace reads that session snapshot. It never queries
+the protected trace store. Full stored traces and metrics require separate
+operator authentication. The relay verifies the dashboard password and sends
+the backend key only to its configured upstream. The operator password stays
+in browser memory until sign-out or reload. Anonymous demo requests through
+the relay share the backend's quota for its peer address.
+
+Latency percentiles use the most recent 512 completed runs in the current API
+process and use nearest-rank p50 and p95. Cache and reliability counters are
+cumulative for the process. The UI shows an empty latency value before the
+first measured run.

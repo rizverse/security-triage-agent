@@ -1,6 +1,7 @@
 """In-process counters for model reliability with a replaceable registry interface."""
 
-from collections import Counter
+from collections import Counter, deque
+from math import ceil
 from threading import Lock
 from typing import Literal, Protocol
 
@@ -50,6 +51,9 @@ class MetricsSnapshot(DomainModel):
     usd_saved: float = 0
     triage_runs: int = 0
     total_latency_ms: float = 0
+    latency_sample_size: int = 0
+    p50_latency_ms: float | None = None
+    p95_latency_ms: float | None = None
     runs_with_fallback: int = 0
     runs_with_validation_failure: int = 0
     trace_steps: dict[TraceStepType, int] = Field(default_factory=dict)
@@ -94,6 +98,7 @@ class InMemoryMetrics:
         self._lock = Lock()
         self._tokens_saved = 0
         self._latency = 0.0
+        self._recent_latency: deque[float] = deque(maxlen=512)
         self._runs = self._fallback_runs = self._invalid_runs = 0
         self._usd_saved = 0.0
 
@@ -118,12 +123,15 @@ class InMemoryMetrics:
         with self._lock:
             self._runs += 1
             self._latency += latency_ms
+            self._recent_latency.append(latency_ms)
             self._fallback_runs += int(fallback)
             self._invalid_runs += int(validation_failed)
 
     def snapshot(self) -> MetricsSnapshot:
         """Return an independent snapshot of the current counters."""
         with self._lock:
+            ordered = sorted(self._recent_latency)
+            size = len(ordered)
             return MetricsSnapshot.model_validate(
                 {
                     **dict(self._counts),
@@ -131,6 +139,9 @@ class InMemoryMetrics:
                     "usd_saved": self._usd_saved,
                     "triage_runs": self._runs,
                     "total_latency_ms": self._latency,
+                    "latency_sample_size": size,
+                    "p50_latency_ms": ordered[ceil(size * 0.5) - 1] if size else None,
+                    "p95_latency_ms": ordered[ceil(size * 0.95) - 1] if size else None,
                     "runs_with_fallback": self._fallback_runs,
                     "runs_with_validation_failure": self._invalid_runs,
                     "trace_steps": dict(self._steps),

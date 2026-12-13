@@ -1,4 +1,4 @@
-name: Backend checks
+name: Project checks
 
 on: [push, pull_request]
 
@@ -76,3 +76,31 @@ jobs:
       - run: uv run --locked alembic upgrade head
       - run: uv run --locked python -m scripts.seed_mitre --offline
       - run: uv run --locked pytest tests/test_mitre_pgvector.py tests/test_postgres.py tests/test_trace_postgres.py tests/test_cache_postgres.py tests/test_api_rate_postgres.py
+
+  dashboard:
+    runs-on: ubuntu-latest
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: '0.13.9'
+          python-version: '3.12'
+      - run: uv sync --locked
+        working-directory: backend
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run generate:api && git diff --exit-code -- lib/openapi.generated.ts
+        working-directory: frontend
+      - run: npm run lint && npm run typecheck && npm test && npm run build
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: npm run test:e2e
+        working-directory: frontend

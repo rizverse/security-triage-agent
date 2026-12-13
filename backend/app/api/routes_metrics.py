@@ -15,6 +15,9 @@ class MetricsSummary(DomainModel):
     tokens_saved: int
     usd_saved: float
     avg_latency_ms: float
+    p50_latency_ms: float | None
+    p95_latency_ms: float | None
+    latency_sample_size: int
     fallback_rate: float
     validation_repair_rate: float
     counters: MetricsSnapshot
@@ -38,6 +41,9 @@ def metrics_router(metrics: MetricsRegistry) -> APIRouter:
             tokens_saved=values.tokens_saved,
             usd_saved=values.usd_saved,
             avg_latency_ms=_ratio(values.total_latency_ms, values.triage_runs),
+            p50_latency_ms=values.p50_latency_ms,
+            p95_latency_ms=values.p95_latency_ms,
+            latency_sample_size=values.latency_sample_size,
             fallback_rate=_ratio(values.runs_with_fallback, values.triage_runs),
             validation_repair_rate=_ratio(
                 values.repairs_succeeded,
