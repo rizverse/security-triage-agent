@@ -2,11 +2,13 @@
 
 import pytest
 
+from app.asyncio_compat import configure_event_loop
 from app.config import Settings
 
 
 def pytest_configure() -> None:
     """Only use process environment variables or explicitly supplied dotenv files."""
+    configure_event_loop()
     Settings.model_config["env_file"] = None
 
 

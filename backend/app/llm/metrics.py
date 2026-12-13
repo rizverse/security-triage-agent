@@ -18,6 +18,13 @@ type CounterName = Literal[
     "failed_runs",
     "partial_runs",
     "trace_persist_failures",
+    "cache_exact_hits",
+    "cache_semantic_hits",
+    "cache_misses",
+    "cache_bypasses",
+    "cache_errors",
+    "tool_cache_hits",
+    "tool_cache_misses",
 ]
 
 
@@ -32,6 +39,15 @@ class MetricsSnapshot(DomainModel):
     failed_runs: int = 0
     partial_runs: int = 0
     trace_persist_failures: int = 0
+    cache_exact_hits: int = 0
+    cache_semantic_hits: int = 0
+    cache_misses: int = 0
+    cache_bypasses: int = 0
+    cache_errors: int = 0
+    tool_cache_hits: int = 0
+    tool_cache_misses: int = 0
+    tokens_saved: int = 0
+    usd_saved: float = 0
     trace_steps: dict[TraceStepType, int] = Field(default_factory=dict)
     provider_errors: dict[str, dict[str, int]] = Field(default_factory=dict)
 
@@ -51,6 +67,10 @@ class MetricsRegistry(Protocol):
         """Count a recorded step."""
         ...
 
+    def cache_savings(self, tokens: int, usd: float) -> None:
+        """Count savings reported by a cache hit."""
+        ...
+
     def snapshot(self) -> MetricsSnapshot:
         """Return a detached snapshot."""
         ...
@@ -64,6 +84,8 @@ class InMemoryMetrics:
         self._providers: dict[str, Counter[str]] = {}
         self._steps: Counter[TraceStepType] = Counter()
         self._lock = Lock()
+        self._tokens_saved = 0
+        self._usd_saved = 0.0
 
     def increment(self, counter: CounterName) -> None:
         """Increment a reliability counter."""
@@ -75,12 +97,20 @@ class InMemoryMetrics:
         with self._lock:
             self._providers.setdefault(provider, Counter())[code] += 1
 
+    def cache_savings(self, tokens: int, usd: float) -> None:
+        """Count savings from a previously completed run."""
+        with self._lock:
+            self._tokens_saved += tokens
+            self._usd_saved += usd
+
     def snapshot(self) -> MetricsSnapshot:
         """Return an independent snapshot of the current counters."""
         with self._lock:
             return MetricsSnapshot.model_validate(
                 {
                     **dict(self._counts),
+                    "tokens_saved": self._tokens_saved,
+                    "usd_saved": self._usd_saved,
                     "trace_steps": dict(self._steps),
                     "provider_errors": {
                         name: dict(counts) for name, counts in self._providers.items()

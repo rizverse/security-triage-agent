@@ -97,3 +97,18 @@ class Settings(BaseSettings):
     llm_breaker_cooldown_s: float = Field(
         default=30, ge=0, allow_inf_nan=False, validation_alias="LLM_BREAKER_COOLDOWN_S"
     )
+
+    cache_similarity_threshold: float = Field(
+        default=0.93, ge=0, le=1, validation_alias="CACHE_SIMILARITY_THRESHOLD"
+    )
+    cache_ioc_min_overlap: float = Field(
+        default=1.0, ge=0, le=1, validation_alias="CACHE_IOC_MIN_OVERLAP"
+    )
+    cache_ttl_s: int = Field(default=3600, ge=1, validation_alias="CACHE_TTL_S")
+    cache_reputation_ttl_s: int = Field(
+        default=21600, ge=1, validation_alias="CACHE_REPUTATION_TTL_S"
+    )
+    cache_mitre_ttl_s: int = Field(default=86400, ge=1, validation_alias="CACHE_MITRE_TTL_S")
+    cache_embedding_dimension: int = Field(
+        default=1536, ge=1, le=2000, validation_alias="CACHE_EMBEDDING_DIMENSION"
+    )

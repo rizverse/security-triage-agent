@@ -49,7 +49,13 @@ async def test_full_trace_matches_usage_and_nesting() -> None:
     result = await agent.run(_SAMPLES[0])
     steps = {step.step_id: step for step in result.trace.steps}
     assert result.report.status == "complete"
-    assert {step.type for step in steps.values()} == {"sanitizer", "llm", "tool", "validation"}
+    assert {step.type for step in steps.values()} == {
+        "sanitizer",
+        "cache",
+        "llm",
+        "tool",
+        "validation",
+    }
     assert all(step.duration_ms >= 0 and step.started_at.tzinfo for step in steps.values())
     for step in steps.values():
         if step.type in {TraceStepType.TOOL, TraceStepType.VALIDATION}:

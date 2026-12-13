@@ -2,7 +2,7 @@
 
 from alembic import context
 from sqlalchemy import create_engine
-from sqlalchemy.engine import make_url
+from sqlalchemy.engine import Connection, make_url
 from sqlalchemy.exc import ArgumentError
 from sqlalchemy.pool import NullPool
 
@@ -13,6 +13,16 @@ def run_migrations() -> None:
     """Apply migrations using the direct URL when configured."""
     if context.is_offline_mode():
         context.configure(dialect_name="postgresql", literal_binds=True)
+        with context.begin_transaction():
+            context.run_migrations()
+        return
+
+    provided = context.config.attributes.get("connection")
+    if isinstance(provided, Connection):
+        context.configure(
+            connection=provided,
+            version_table_schema=context.config.attributes.get("schema"),
+        )
         with context.begin_transaction():
             context.run_migrations()
         return

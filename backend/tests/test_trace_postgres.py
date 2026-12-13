@@ -41,11 +41,11 @@ async def test_postgres_persists_and_paginates_isolated_traces() -> None:
 
         agent = AgentOrchestrator(Settings.model_validate({"llm_providers": "mock"}), store=store)
         samples = list_samples()
-        first, second = [await agent.run(sample) for sample in samples[:2]]
+        first, second = [await agent.run(sample, no_cache=True) for sample in samples[:2]]
         partial = await AgentOrchestrator(
             Settings.model_validate({"llm_providers": "mock", "agent_max_steps": 1}),
             store=store,
-        ).run(samples[0])
+        ).run(samples[0], no_cache=True)
         trace = await store.get(first.trace.trace_id)
         assert trace is not None
         assert trace.steps == first.trace.steps and trace.report == first.report
@@ -69,7 +69,7 @@ async def test_postgres_persists_and_paginates_isolated_traces() -> None:
             Settings(llm_providers="mock"),
             candidates=[Candidate("mock", "mock", _InvalidPlan(), demo=True)],
             store=store,
-        ).run(samples[0])
+        ).run(samples[0], no_cache=True)
         page = await store.list(
             limit=10, offset=0, status=ReportStatus.FAILED, verdict=Verdict.INCONCLUSIVE
         )

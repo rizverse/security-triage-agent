@@ -1,12 +1,12 @@
 """Run triage on a bundled sample or an alert/log file."""
 
 import argparse
-import asyncio
 import json
 from pathlib import Path
 
 from app.agent.orchestrator import AgentOrchestrator, TriageRun
 from app.api.routes_samples import list_samples
+from app.asyncio_compat import run_async
 from app.config import Settings
 from app.domain.enums import AlertSource, ReportStatus
 from app.domain.schemas import Alert
@@ -70,10 +70,11 @@ def main() -> None:
     inputs.add_argument("--file", type=Path)
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--metrics", action="store_true")
+    parser.add_argument("--no-cache", action="store_true")
     args = parser.parse_args()
     try:
         alert = samples[args.sample] if args.sample else read_alert(args.file)
-        result = asyncio.run(AgentOrchestrator(Settings()).run(alert))
+        result = run_async(AgentOrchestrator(Settings()).run(alert, no_cache=args.no_cache))
     except (ValueError, OSError) as error:
         parser.exit(2, f"Unable to start triage ({type(error).__name__}).\n")
     print_run(result, as_json=args.json, metrics=args.metrics)

@@ -95,7 +95,16 @@ async def retrieve_mitre_techniques(query: str, top_k: int = 5) -> tuple[str, Re
                 provider=provider,
                 policy=ToolPolicy(timeout_s=settings.tool_timeout_s),
             )
-            response = await retriever.retrieve(query, top_k)
+            request = RetrievalInput(query=query, top_k=top_k)
+            response = await tool_executor.cached(
+                "retrieve_mitre_techniques",
+                (provider, settings.mitre_version, embedder.model_id),
+                request.model_dump(mode="json"),
+                RetrievalEnvelope,
+                lambda: retriever.retrieve(request.query, request.top_k),
+            )
+    except ValueError:
+        response = RetrievalEnvelope(ok=False, error="invalid_input")
     except Exception:
         response = RetrievalEnvelope(ok=False, error="tool_error")
     return response.model_dump_json(), response

@@ -27,9 +27,9 @@ class Embedder(Protocol):
         ...
 
 
-def validate_vector(vector: list[float]) -> list[float]:
+def validate_vector(vector: list[float], dimension: int = DIMENSIONS) -> list[float]:
     """Reject invalid or zero vectors before similarity comparisons."""
-    if len(vector) != DIMENSIONS or not all(math.isfinite(item) for item in vector):
+    if len(vector) != dimension or not all(math.isfinite(item) for item in vector):
         raise ValueError("Invalid embedding shape")
     if not any(vector):
         raise ValueError("Zero embeddings cannot be compared")
@@ -41,6 +41,9 @@ class FakeEmbedder:
 
     model_id = "fake-hash-v1"
 
+    def __init__(self, dimension: int = DIMENSIONS) -> None:
+        self.dimension = dimension
+
     def vector(self, text: str) -> list[float]:
         """Return a normalized bag-of-words vector with adjacent term features."""
         tokens = _TOKEN.findall(text.lower()) or [""]
@@ -48,10 +51,10 @@ class FakeEmbedder:
         features.extend(
             (f"{left} {right}", 0.5) for left, right in zip(tokens, tokens[1:], strict=False)
         )
-        values = [0.0] * DIMENSIONS
+        values = [0.0] * self.dimension
         for feature, weight in features:
             bucket = int.from_bytes(hashlib.blake2b(feature.encode(), digest_size=8).digest())
-            values[bucket % DIMENSIONS] += weight
+            values[bucket % self.dimension] += weight
         norm = math.sqrt(sum(value**2 for value in values))
         return [value / norm for value in values]
 
@@ -78,11 +81,13 @@ class OpenAIEmbedder:
         key: SecretStr,
         model: str,
         timeout: float,
+        dimension: int = DIMENSIONS,
     ) -> None:
         self._client = client
         self._key = key
         self._model = model
         self._timeout = timeout
+        self.dimension = dimension
         self.model_id = f"openai:{model}"
 
     async def embed(self, texts: Sequence[str]) -> list[list[float]]:
@@ -96,20 +101,24 @@ class OpenAIEmbedder:
                 OPENAI_EMBEDDINGS,
                 timeout=self._timeout,
                 headers={"Authorization": f"Bearer {self._key.get_secret_value()}"},
-                json_body={"input": batch, "model": self._model, "dimensions": DIMENSIONS},
+                json_body={"input": batch, "model": self._model, "dimensions": self.dimension},
             )
             items = sorted(
                 _EmbeddingResponse.model_validate(payload).data, key=lambda item: item.index
             )
             if [item.index for item in items] != list(range(len(batch))):
                 raise ValueError("Unexpected embedding response indices")
-            vectors.extend(validate_vector(item.embedding) for item in items)
+            vectors.extend(validate_vector(item.embedding, self.dimension) for item in items)
         return vectors
 
 
-def configured_embedder(settings: Settings, client: httpx.AsyncClient) -> Embedder:
+def configured_embedder(
+    settings: Settings, client: httpx.AsyncClient, *, dimension: int = DIMENSIONS
+) -> Embedder:
     """Select hosted embeddings when configured with a usable key."""
     key = settings.openai_api_key
     if settings.embedding_provider != "fake" and key and key.get_secret_value().strip():
-        return OpenAIEmbedder(client, key, settings.embedding_model, settings.tool_timeout_s)
-    return FakeEmbedder()
+        return OpenAIEmbedder(
+            client, key, settings.embedding_model, settings.tool_timeout_s, dimension
+        )
+    return FakeEmbedder(dimension)

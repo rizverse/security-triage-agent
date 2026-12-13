@@ -1,7 +1,6 @@
 """Seed the versioned ATT&CK catalog from enterprise STIX or the bundled fixture."""
 
 import argparse
-import asyncio
 import json
 from pathlib import Path
 from typing import Literal
@@ -9,6 +8,7 @@ from typing import Literal
 import httpx
 from pydantic import BaseModel, Field, field_validator
 
+from app.asyncio_compat import run_async
 from app.config import Settings
 from app.tools.mitre.embeddings import FakeEmbedder, configured_embedder
 from app.tools.mitre.index import (
@@ -159,7 +159,7 @@ def main() -> None:
     parser.add_argument("--output", type=Path, help="Also export the catalog as a JSON file")
     args = parser.parse_args()
     try:
-        count = asyncio.run(
+        count = run_async(
             seed(
                 Settings(),
                 offline=args.offline,

@@ -134,7 +134,29 @@ async def _lookup(value: str, *, is_ip: bool) -> tuple[str, ReputationEnvelope]:
                 (virustotal, urlhaus),
                 ToolPolicy(timeout_s=timeout),
             )
-            result = await (router.lookup_ip(value) if is_ip else router.lookup_url(value))
+            schema = IPInput(ip=value) if is_ip else URLInput(url=value)
+            providers = (abuseipdb, virustotal) if is_ip else (virustotal, urlhaus)
+            chain = tuple(
+                provider.name if provider.available else f"{provider.name}:disabled"
+                for provider in providers
+            )
+
+            async def invoke() -> ReputationEnvelope:
+                return await (
+                    router.lookup_ip(schema.ip)
+                    if isinstance(schema, IPInput)
+                    else router.lookup_url(schema.url)
+                )
+
+            result = await tool_executor.cached(
+                "lookup_ip_reputation" if is_ip else "lookup_url_reputation",
+                chain,
+                schema.model_dump(mode="json"),
+                ReputationEnvelope,
+                invoke,
+            )
+    except ValueError:
+        result = ReputationEnvelope(ok=False, error="invalid_input")
     except Exception:
         result = ReputationEnvelope(ok=False, error="tool_error")
     return result.model_dump_json(), result

@@ -105,6 +105,7 @@ class ReportMeta(DomainModel):
     prompt_version: str | None = None
     demo_mode: bool = False
     from_fallback: bool = False
+    cached_from: UUID | None = None
 
 
 class TriageReport(DomainModel):

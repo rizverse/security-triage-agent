@@ -63,8 +63,8 @@ async def test_sample_report(
 @pytest.mark.asyncio
 async def test_report_determinism() -> None:
     agent = AgentOrchestrator(Settings(llm_providers="mock"), clock=lambda: 0.0)
-    first = await agent.run(_SAMPLES["phishing-url"])
-    second = await agent.run(_SAMPLES["phishing-url"])
+    first = await agent.run(_SAMPLES["phishing-url"], no_cache=True)
+    second = await agent.run(_SAMPLES["phishing-url"], no_cache=True)
     exclude = {"meta": {"trace_id"}}
     assert first.report.model_dump_json(exclude=exclude) == second.report.model_dump_json(
         exclude=exclude

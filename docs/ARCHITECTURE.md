@@ -349,3 +349,59 @@ For optional LangSmith run summaries, set `LANGSMITH_TRACING=true`,
 variables in the process environment. The export contains the run status
 and aggregate metadata. The local database holds the redacted step payloads.
 [LangSmith tracing configuration](https://reference.langchain.com/python/langsmith)
+
+## Phase 6 triage and tool caches
+
+The cache runs after alert sanitization. It collapses whitespace, refangs
+indicators, and removes volatile timestamps, request and session IDs, UUIDs,
+PIDs, sequence fields, and high source ports. Exact keys hash the normalized
+input and all version fields. The namespace includes prompt and schema versions,
+the model chain and demo mode, and the embedding model and dimensions. Mock
+reports and live reports have separate namespaces.
+
+```mermaid
+flowchart TD
+    Alert[Sanitize alert] --> Policy{Bypass requested or cache directive flagged?}
+    Policy -->|Yes| Agent[Run the agent]
+    Policy -->|No| Exact[Normalize and check versioned exact cache]
+    Exact -->|Hit| Reply[New trace linked to cached source]
+    Exact -->|Miss| Embed[Embed redacted normalized text]
+    Embed --> Guard[Filter by version, expiry and identical protected IOCs]
+    Guard --> Cosine{Nearest passes cosine and overlap?}
+    Cosine -->|Yes| Reply
+    Cosine -->|No| Agent
+    Embed -->|Cache error| Agent
+    Agent --> Done{Complete validated report and source trace saved?}
+    Done -->|Yes and caching enabled| Write[Store redacted report with TTL]
+```
+
+Network indicators and hashes must match exactly, including internal and
+documentation IPs. The overlap setting applies to contextual user and process
+indicators and defaults to exact agreement. Lowering it never permits a
+different IP, domain, URL, or hash. Both stores use digests for IOC matching.
+The database contains redacted report or tool JSON, indicator digests, and
+embeddings of redacted normalized text. Report hits record a new trace and link
+to the original via `cached_from`. Evidence references resolve against the
+source trace. For replay, use that source trace.
+
+Postgres uses the existing runtime pooled connection for both caches and Alembic
+uses the direct connection when configured. The report cache uses one table with
+an exact-key primary key and an HNSW cosine index for the dimension configured
+at migration time. HNSW can be built on an empty table. Dimension changes start
+a separate namespace and can use exact search until an index for the new
+dimension is created. [pgvector HNSW documentation](https://github.com/pgvector/pgvector#hnsw)
+
+Tool cache entries are keyed by canonical arguments, provider availability
+and ordering, and the version namespace. Only successful non-degraded results
+are eligible. Explicit bypass disables report and tool reads and writes.
+Expired rows are ineligible for serving. The CLI shows cache errors, hits,
+misses, bypasses, and saved usage with `--metrics`.
+
+```console
+uv run python -m scripts.run_triage --sample ssh-brute-force --json --metrics
+uv run python -m scripts.run_triage --sample ssh-brute-force --no-cache
+uv run python -m scripts.bench_cache
+```
+
+The CLI, database scripts, and pytest initialize the Windows selector loop
+through the same helper. Linux keeps its existing policy.

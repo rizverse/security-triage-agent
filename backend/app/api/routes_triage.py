@@ -11,9 +11,9 @@ def triage_router(agent: AgentOrchestrator) -> APIRouter:
     router = APIRouter(prefix="/api/v1")
 
     @router.post("/triage")
-    async def triage(alert: Alert) -> TriageReport:
+    async def triage(alert: Alert, no_cache: bool = False) -> TriageReport:
         try:
-            return (await agent.run(alert)).report
+            return (await agent.run(alert, no_cache=no_cache)).report
         except Exception:
             raise HTTPException(500, "Unexpected triage error") from None
 

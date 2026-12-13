@@ -1,7 +1,6 @@
 """Export or replay a redacted trace with recorded model and tool responses."""
 
 import argparse
-import asyncio
 import json
 import re
 from collections import deque
@@ -17,6 +16,7 @@ from langsmith import tracing_context
 from pydantic import ValidationError
 
 from app.agent.orchestrator import REPLAY_SETTINGS, AgentOrchestrator
+from app.asyncio_compat import run_async
 from app.config import Settings
 from app.domain.enums import TraceStepStatus, TraceStepType
 from app.domain.schemas import Alert, TraceStep, TriageReport
@@ -136,6 +136,8 @@ def _candidates(trace: StoredTrace) -> list[Candidate]:
 
 async def replay(trace: StoredTrace) -> TriageReport:
     """Rerun the orchestrator offline and verify the recorded report."""
+    if trace.report.meta.cached_from is not None:
+        raise ReplayError(f"Replay the source trace {trace.report.meta.cached_from}.")
     data = trace.input_redacted
     if not isinstance(data, dict) or not isinstance(data.get("alert"), dict):
         raise ReplayError("The trace has no complete alert input.")
@@ -167,8 +169,14 @@ async def replay(trace: StoredTrace) -> TriageReport:
         technique_ids=_techniques(trace.steps),
     )
     with tracing_context(enabled=False):
-        regenerated = (await agent.run(alert)).report
-    exclude = {"meta": {"trace_id", "duration_ms"}}
+        regenerated = (
+            await agent.run(
+                alert,
+                no_cache=True,
+                record_cache_step=any(step.name == "report_cache" for step in trace.steps),
+            )
+        ).report
+    exclude = {"meta": {"trace_id", "duration_ms", "cache", "cached_from"}}
     if regenerated.model_dump(exclude=exclude) != trace.report.model_dump(exclude=exclude):
         raise ReplayError("Regenerated report differs from the stored report.")
     if (
@@ -211,7 +219,7 @@ def main() -> None:
     parser.add_argument("--export", action="store_true", help="Write the trace JSON to stdout.")
     args = parser.parse_args()
     try:
-        asyncio.run(_run(args.trace_id, args.file, export=args.export))
+        run_async(_run(args.trace_id, args.file, export=args.export))
     except ReplayError as error:
         parser.exit(1, f"{error}\n")
     except (ValidationError, OSError):

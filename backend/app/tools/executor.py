@@ -4,10 +4,12 @@ import asyncio
 import random
 import time
 from collections.abc import Awaitable, Callable
+from typing import Any
 
 import httpx
 from pydantic import BaseModel, Field
 
+from app.cache.tools import current_tool_cache
 from app.domain.schemas import DomainModel, ToolResult
 from app.tools.circuit_breaker import ProviderCircuitBreaker
 
@@ -150,6 +152,20 @@ class ToolExecutor:
                     return None, failure
                 await self._sleep(policy.backoff_s * 2**attempt + max(0, self._jitter()))
         raise AssertionError("ToolPolicy guarantees at least one attempt")
+
+    async def cached[Envelope: ToolResult[Any]](
+        self,
+        tool: str,
+        chain: tuple[str, ...],
+        args: object,
+        schema: type[Envelope],
+        invoke: Callable[[], Awaitable[Envelope]],
+    ) -> Envelope:
+        """Cache the result of the whole provider chain when enabled for this run."""
+        cache = current_tool_cache()
+        if cache is None:
+            return await invoke()
+        return await cache.execute(tool, chain, args, schema, invoke)
 
     def execute_local[Input: BaseModel, Envelope: BaseModel](
         self,

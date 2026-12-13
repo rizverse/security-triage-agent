@@ -1,9 +1,8 @@
 """Check the configured database without exposing the connection string."""
 
-import asyncio
-
 from sqlalchemy import text
 
+from app.asyncio_compat import run_async
 from app.config import Settings
 from app.db.session import trace_engine
 from app.observability.redaction import Redactor
@@ -42,7 +41,7 @@ async def check_db(settings: Settings) -> None:
 def main() -> None:
     """Run the database checks and display only redacted diagnostics."""
     try:
-        asyncio.run(check_db(Settings()))
+        run_async(check_db(Settings()))
     except Exception as error:
         safe = Redactor().text(str(error))
         print(f"Database check failed ({type(error).__name__}): {safe}")

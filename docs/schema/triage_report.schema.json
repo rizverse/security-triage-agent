@@ -167,6 +167,19 @@
           "default": false,
           "title": "From Fallback",
           "type": "boolean"
+        },
+        "cached_from": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cached From"
         }
       },
       "required": [

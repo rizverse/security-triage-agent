@@ -352,17 +352,17 @@ async def test_breaker_skips_open_provider_and_closes_after_half_open_probe() ->
         llm_breaker_cooldown_s=5,
     )
     for _ in range(2):
-        run = await agent.run(_SAMPLE)
+        run = await agent.run(_SAMPLE, no_cache=True)
         assert run.report.meta.model == "secondary:test"
     assert metrics.snapshot().circuit_opens == 1
-    run = await agent.run(_SAMPLE)
+    run = await agent.run(_SAMPLE, no_cache=True)
     assert any(step.name == "circuit_skip" for step in run.trace.steps)
     assert run.report.meta.model == "secondary:test" and primary.final_calls == 0
     now = 5
-    probe = await agent.run(_SAMPLE)
+    probe = await agent.run(_SAMPLE, no_cache=True)
     assert probe.report.meta.model == "primary:test" and not probe.report.meta.from_fallback
     now = 5.1
-    recovered = await agent.run(_SAMPLE)
+    recovered = await agent.run(_SAMPLE, no_cache=True)
     assert recovered.report.meta.model == "primary:test" and primary.final_calls == 2
     counts = metrics.snapshot()
     assert counts.circuit_opens == 1 and counts.llm_fallbacks == 3

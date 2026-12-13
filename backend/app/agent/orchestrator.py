@@ -23,6 +23,10 @@ from app.agent.evidence import SCHEMAS, Envelope, Evidence, Outcome, canonical_t
 from app.agent.prompts import PROMPT_VERSION, SanitizedAlert, sanitize_alert, system_prompt
 from app.agent.recorder import Recorder, RunTrace, Step
 from app.agent.repair import InvalidReport, RepairLoop, invalid_report, parse_report
+from app.cache.normalize import normalize_alert
+from app.cache.service import Probe, ReportCache, build_cache, cache_version
+from app.cache.store import CacheStore
+from app.cache.tools import ToolCache, tool_cache_context
 from app.config import Settings
 from app.domain.enums import (
     CacheStatus,
@@ -120,6 +124,7 @@ class AgentOrchestrator:
         recorder_factory: Callable[[], Recorder] | None = None,
         metrics: MetricsRegistry = llm_metrics,
         store: TraceStore | None = None,
+        cache_store: CacheStore | None = None,
         invoke_tool: ToolInvoker = _invoke_tool,
         technique_ids: set[str] | None = None,
     ) -> None:
@@ -130,14 +135,27 @@ class AgentOrchestrator:
             cooldown_s=settings.llm_breaker_cooldown_s,
             clock=clock,
         )
-        self._router = FallbackRouter(candidates or build_candidates(settings), breaker, metrics)
+        models = candidates or build_candidates(settings)
+        self._router = FallbackRouter(models, breaker, metrics)
+        self._cache = ReportCache(
+            cache_store if cache_store is not None else build_cache(settings),
+            settings,
+            cache_version(settings, models, PROMPT_VERSION),
+            metrics,
+        )
         self._clock = clock
         self._recorder_factory = recorder_factory
         self.store = store if store is not None else build_trace_store(settings)
         self._invoke_tool = invoke_tool
         self._technique_ids = technique_ids
 
-    async def run(self, alert: Alert) -> TriageRun:
+    async def run(
+        self,
+        alert: Alert,
+        *,
+        no_cache: bool = False,
+        record_cache_step: bool = True,
+    ) -> TriageRun:
         """Try eligible models while preserving the run's evidence and budgets."""
         trace_id = uuid4()
         trace_recorder = TraceRecorder(
@@ -161,13 +179,56 @@ class AgentOrchestrator:
         async def invoke(candidate: Candidate) -> TriageReport:
             return await state.converse(candidate, sanitized)
 
+        probe = None
         with correlate(trace_id):
             try:
                 sanitized = state.sanitize()
-                with tracing_context(enabled=False):
-                    report = await self._router.run(
-                        invoke, state.record_router, state.check_model_budget
+                bypass = no_cache or bool(sanitized.flags)
+                probe = (
+                    None
+                    if bypass
+                    else await self._cache.lookup(
+                        normalize_alert(alert),
+                        trace_recorder.redactor,
                     )
+                )
+                hit = probe.match if probe is not None else None
+                if record_cache_step:
+                    self._record_cache(state, probe)
+                if hit is not None:
+                    original = hit.report.meta
+                    report = hit.report.model_copy(
+                        update={
+                            "alert_id": state.alert_id,
+                            "meta": original.model_copy(
+                                update={
+                                    "trace_id": trace_id,
+                                    "cached_from": original.trace_id,
+                                    "cache": CacheStatus.HIT,
+                                    "total_tokens": 0,
+                                    "cost_usd": 0,
+                                    "duration_ms": max(0, (state.clock() - state.started) * 1000),
+                                }
+                            ),
+                        }
+                    )
+                else:
+                    state.cache_status = CacheStatus.BYPASS if bypass else CacheStatus.MISS
+                    tool_cache = (
+                        ToolCache(
+                            self._cache.store,
+                            self._cache.version,
+                            self._settings,
+                            self._metrics,
+                            trace_recorder.redactor,
+                        )
+                        if probe is not None
+                        else None
+                    )
+                    with tracing_context(enabled=False), tool_cache_context(tool_cache):
+                        report = await self._router.run(
+                            invoke, state.record_router, state.check_model_budget
+                        )
             except _BudgetStop as stop:
                 self._metrics.increment("partial_runs")
                 report = state.recovery_report(ReportStatus.PARTIAL, str(stop))
@@ -184,7 +245,44 @@ class AgentOrchestrator:
                 report = state.recovery_report(ReportStatus.FAILED, "Unexpected triage error.")
                 await self._finish(state, report, trace_recorder)
                 raise
-            return await self._finish(state, report, trace_recorder)
+            result = await self._finish(state, report, trace_recorder)
+            if probe is not None and probe.match is None and state.trace_saved:
+                await self._cache.save(probe, result.report)
+            return result
+
+    def _record_cache(self, state: "_Run", probe: Probe | None) -> None:
+        hit = probe.match if probe is not None else None
+        if hit is not None:
+            exact = hit.similarity is None
+            outcome = "hit_exact" if exact else "hit_semantic"
+            self._metrics.increment("cache_exact_hits" if exact else "cache_semantic_hits")
+            tokens, cost = hit.report.meta.total_tokens, hit.report.meta.cost_usd
+            self._metrics.cache_savings(tokens, cost)
+            status = CacheStatus.HIT
+        elif probe is None:
+            self._metrics.increment("cache_bypasses")
+            outcome, status, tokens, cost = "bypass", CacheStatus.BYPASS, 0, 0.0
+        else:
+            self._metrics.increment("cache_misses")
+            outcome, status, tokens, cost = "miss", CacheStatus.MISS, 0, 0.0
+
+        state.recorder.record(
+            Step(
+                TraceStepType.CACHE,
+                "report_cache",
+                datetime.now(UTC),
+                0,
+                TraceStepStatus.SUCCESS,
+                cache=status,
+                outputs={
+                    "outcome": outcome,
+                    "similarity": hit.similarity if hit else None,
+                    "tokens_saved": tokens,
+                    "usd_saved": cost,
+                    "cached_from": str(hit.report.meta.trace_id) if hit else None,
+                },
+            )
+        )
 
     async def _finish(
         self, state: "_Run", report: TriageReport, tracer: TraceRecorder
@@ -211,6 +309,7 @@ class AgentOrchestrator:
         )
         try:
             await self.store.save(stored)
+            state.trace_saved = True
         except Exception as error:
             self._metrics.increment("trace_persist_failures")
             emit(
@@ -268,6 +367,8 @@ class _Run:
         self.clock = clock
         self.recorder = recorder
         self.metrics = metrics
+        self.cache_status = CacheStatus.BYPASS
+        self.trace_saved = False
         self.from_fallback = False
         self.last_invalid: InvalidReport | None = None
         self.mitre_config: Settings | None = None
@@ -375,7 +476,7 @@ class _Run:
                 if self.candidate.demo and "mock" not in self.candidate.label
                 else self.candidate.label
             ),
-            cache=CacheStatus.BYPASS,
+            cache=self.cache_status,
             total_tokens=self.tokens,
             cost_usd=self.cost,
             duration_ms=max(0, (self.clock() - self.started) * 1000),
@@ -759,6 +860,19 @@ class _Run:
                 else None,
             )
         )
+        if result.cached:
+            self.recorder.record(
+                Step(
+                    TraceStepType.CACHE,
+                    "tool_cache",
+                    datetime.now(UTC),
+                    0,
+                    TraceStepStatus.SUCCESS,
+                    parent_id=step_id,
+                    cache=CacheStatus.HIT,
+                    outputs={"tool": name, "outcome": "hit"},
+                )
+            )
         outcome = Outcome(name, step_id, result, target)
         if name == "retrieve_mitre_techniques" and result.ok:
             self.mitre_config = self.tool_config

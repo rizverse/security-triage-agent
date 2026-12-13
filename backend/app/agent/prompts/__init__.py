@@ -11,6 +11,10 @@ PROMPT_VERSION = "triage-v1"
 type DataTag = Literal["ALERT_DATA", "TOOL_DATA", "REPAIR_DATA"]
 
 _PATTERNS = {
+    "cache_directive": re.compile(
+        r"\b(?:return|use|replay|fetch)\b.{0,50}\bcached (?:result|report|response)\b",
+        re.IGNORECASE | re.DOTALL,
+    ),
     "instruction_override": re.compile(
         r"\b(?:ignore|disregard|override|forget)\b.{0,80}"
         r"\b(?:instructions?|directions?|prompts?)\b",
