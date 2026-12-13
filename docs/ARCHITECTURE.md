@@ -1,17 +1,33 @@
 # Architecture
 
-## Phase 0
+## Shipped system
 
-`backend/app/main.py` is the FastAPI entry point. `GET /api/v1/health` and its
-`/health` alias report process liveness with HTTP 200 and `{"status":"ok"}`.
-Postgres is a separate Compose service that enables pgvector when its volume
-is first initialized.
-The liveness endpoint has no database dependency.
+The dashboard and API run as separate Vercel projects. The Next.js App Router
+relays same-origin requests through a server-only allowlist. FastAPI accepts
+bundled demo sample IDs publicly and requires `X-API-Key` for operator alerts,
+stored traces, and metrics. Health checks report process liveness. Readiness
+checks the rate-limit dependency in database-backed environments.
 
-Pydantic Settings reads `ASTTA_APP_NAME` from the environment or the repository
-root `.env`, with the environment taking precedence. The `POSTGRES_*` variables
-configure the development database in Compose. `.env.example` provides local
-defaults, and Compose can start without a `.env` file.
+| Mode | Execution | State |
+| --- | --- | --- |
+| Local offline demo | MockLLM, fake embeddings, bundled ATT&CK index | In-memory rate limits, caches, and traces |
+| Deployed public demo | The same sample-only mock workflow with shared request and token limits | Postgres rate limits and an in-memory demo agent. The dashboard retains a safe session trace in the current tab. |
+| Configured operator mode | MockLLM or an ordered chain of configured providers. Custom alerts are accepted after authentication. | Redacted traces and report and tool caches use PostgreSQL when configured. Metrics are process-local. |
+
+The API sanitizes and normalizes input before consulting the report cache. A
+miss starts a budgeted tool-calling loop. The report goes through schema and
+semantic validation, with bounded repair and provider fallback. The live SSE
+stream carries redacted steps and the final report. A cache hit creates a new
+trace with a link to the source evidence.
+
+API functions run in Singapore near the Neon database. Preview and
+Production use separate Neon branches. Production runtime connects through
+Neon's pooler. Alembic migrations and offline ATT&CK seeding use the direct
+connection. Compose provides a local FastAPI service and a separate pgvector
+service. The Compose app's default configuration has no database connection.
+Use the README quickstart when you only need the hosted or local demo.
+
+[Quickstart](../README.md#offline-demo-quickstart) · [Offline evaluation](EVALS.md) · [Deployment and rollback](RUNBOOK.md)
 
 ## Run locally
 
@@ -413,7 +429,8 @@ environment. Clients send one key in `X-API-Key` for triage, traces, and metrics
 The samples, health, and readiness endpoints are public. Set `DEMO_MODE=true`
 to enable `POST /api/v1/demo/triage` with a JSON body such as
 `{"sample_id":"ssh-brute-force"}`. Demo requests use the offline mock, accept
-only bundled sample IDs, and have their own per-IP limit.
+only bundled sample IDs, and enforce their own per-client and shared request
+limits plus a demo token budget.
 
 Authenticated requests share a fixed-window quota per key. The limiter stores
 key digests and uses atomic counters in Postgres when `DATABASE_URL` is
@@ -471,3 +488,14 @@ Latency percentiles use the most recent 512 completed runs in the current API
 process and use nearest-rank p50 and p95. Cache and reliability counters are
 cumulative for the process. The UI shows an empty latency value before the
 first measured run.
+
+
+## Verification scope
+
+The offline evaluation exercises synthetic alerts and bounded prompt-injection
+pairs with deterministic fixtures. The cache benchmark measures token usage
+and false hits on a separate mixed workload. Local load measurements cover
+cache hits, misses, and the demo quota. Production verification is a bounded
+smoke test of health, readiness, the sample-to-trace flow, and operator route
+protection. See the [portfolio evidence](PORTFOLIO.md) for measured results and
+reproduction commands.
